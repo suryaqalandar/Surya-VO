@@ -1,0 +1,15 @@
+Surya VO Web
+Copyright 2026 Surya Qalandar
+
+Aplikasi ini dikembangkan dari VocoLoco (https://github.com/Magkino/vocoloco_tts),
+Copyright Magkino, berlisensi Apache License 2.0 (lihat file LICENSE).
+
+Perubahan oleh Surya VO:
+- surya-teks.js: kamus pelafalan, angka -> kata bahasa Indonesia, pemecah naskah per bahasa (id/arb/en)
+- surya-ui.js + panel Settings: sakelar, editor kamus, pratinjau naskah
+- app.js: setiap potongan dikirim dengan kode bahasanya; mastering volume; batas naskah 5000 karakter;
+  kalimat uji bahasa Indonesia
+- index.html, manifest.json, sw.js: nama & tampilan Surya VO (bahasa Indonesia)
+
+Bobot model (OmniVoice, Higgs Audio tokenizer, Whisper) diunduh dari Hugging Face dan memiliki
+lisensinya sendiri; model OmniVoice berlisensi CC BY-NC (non-komersial).

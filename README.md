@@ -26,6 +26,12 @@ Mesinnya memakai model open-source [OmniVoice](https://github.com/k2-fsa/OmniVoi
 
 Profil suara dan hasil VO tersimpan di Google Drive (`MyDrive/Surya-VO`).
 
+## Cara 1A: Langsung di browser HP (paling mudah, tanpa server)
+
+Buka **https://suryaqalandar.github.io/Surya-VO/** di Chrome (Android, Chrome 121+). Model suara berjalan di HP Anda sendiri
+(WebGPU), tanpa Colab, tanpa Hugging Face Spaces, tanpa kuota. Unduhan model sekali sekitar 2,7 GB (dengan kloning suara),
+lalu bisa dipakai offline. Kode ada di folder `docs/`, dikembangkan dari [VocoLoco](https://github.com/Magkino/vocoloco_tts) (Apache 2.0).
+
 ## Cara 3: Langsung di web (Hugging Face Spaces), tanpa Colab
 
 Surya VO bisa punya alamat web tetap, misalnya `huggingface.co/spaces/NAMA_ANDA/surya-vo`, yang langsung dibuka dari HP.
