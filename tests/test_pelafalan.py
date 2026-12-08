@@ -36,3 +36,17 @@ def test_ganti_kata_dan_set_aturan(tmp_path):
     set_aturan("allah", "Al-looh", f)
     set_aturan("Insyirah", "Insyiroh", f)
     assert baca_aturan(f) == [{"dari": "Allah", "ke": "Al-looh"}, {"dari": "Insyirah", "ke": "Insyiroh"}]
+
+
+def test_kamus_disalin_ke_folder_data(tmp_path, monkeypatch):
+    import importlib
+    import surya_vo.pelafalan as pl
+    monkeypatch.setenv("SURYA_VO_DATA", str(tmp_path))
+    pl2 = importlib.reload(pl)
+    try:
+        assert pl2.FILE_PELAFALAN == tmp_path / "pelafalan.json"
+        assert pl2.FILE_PELAFALAN.exists()
+        assert pl2.baca_aturan() == pl2.baca_aturan(pl2.KAMUS_BAWAAN)
+    finally:
+        monkeypatch.delenv("SURYA_VO_DATA")
+        importlib.reload(pl)

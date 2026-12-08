@@ -3,10 +3,28 @@
 Aturan disimpan di data/pelafalan.json sebagai daftar {"dari": ..., "ke": ...}.
 """
 import json
+import os
 import re
+import shutil
 from pathlib import Path
 
-FILE_PELAFALAN = Path(__file__).resolve().parent.parent / "data" / "pelafalan.json"
+KAMUS_BAWAAN = Path(__file__).resolve().parent.parent / "data" / "pelafalan.json"
+
+
+def _lokasi_kamus():
+    """Jika SURYA_VO_DATA diatur (mis. Google Drive di Colab), kamus disimpan di sana
+    agar perubahan tidak hilang. Saat pertama kali, kamus bawaan disalin ke sana."""
+    folder = os.environ.get("SURYA_VO_DATA")
+    if not folder:
+        return KAMUS_BAWAAN
+    tujuan = Path(folder) / "pelafalan.json"
+    if not tujuan.exists() and KAMUS_BAWAAN.exists():
+        tujuan.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(KAMUS_BAWAAN, tujuan)
+    return tujuan
+
+
+FILE_PELAFALAN = _lokasi_kamus()
 
 
 def validasi(aturan):
