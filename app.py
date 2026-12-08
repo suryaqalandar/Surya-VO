@@ -8,7 +8,7 @@ import argparse
 import gradio as gr
 
 from surya_vo import pelafalan
-from surya_vo.mesin import Mesin
+from surya_vo.mesin import FOLDER_DATA, Mesin
 
 mesin = Mesin()
 
@@ -153,4 +153,7 @@ if __name__ == "__main__":
     ap.add_argument("--port", type=int, default=7860)
     ap.add_argument("--host", default="127.0.0.1")
     args = ap.parse_args()
-    demo.queue(default_concurrency_limit=1).launch(server_name=args.host, server_port=args.port, share=args.share)
+    demo.queue(default_concurrency_limit=1).launch(
+        server_name=args.host, server_port=args.port, share=args.share,
+        allowed_paths=[str(FOLDER_DATA)], show_error=True,
+    )
