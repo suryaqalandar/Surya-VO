@@ -1,0 +1,169 @@
+"""Mesin TTS: memuat OmniVoice, mengelola profil suara, dan membuat VO."""
+import os
+import re
+import shutil
+import threading
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+
+from . import pelafalan
+
+MODEL_ID = os.environ.get("SURYA_VO_MODEL", "k2-fsa/OmniVoice")
+FOLDER_DATA = Path(os.environ.get("SURYA_VO_DATA", Path(__file__).resolve().parent.parent))
+FOLDER_SUARA = FOLDER_DATA / "suara"
+FOLDER_OUTPUT = FOLDER_DATA / "output"
+BAHASA = "id"
+
+
+def slug(nama):
+    s = re.sub(r"[^a-z0-9]+", "-", nama.lower()).strip("-")
+    return s or "suara"
+
+
+def deteksi_perangkat():
+    """Pilih perangkat tercepat yang tersedia: GPU NVIDIA, Apple Silicon, atau CPU."""
+    import torch
+
+    if torch.cuda.is_available():
+        return "cuda:0", torch.float16, f"GPU NVIDIA ({torch.cuda.get_device_name(0)})"
+    if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+        return "mps", torch.float32, "Apple Silicon (MPS)"
+    return "cpu", torch.float32, "CPU (lebih lambat, tetap jalan)"
+
+
+class Mesin:
+    def __init__(self):
+        self.model = None
+        self.asr = None
+        self.perangkat = None
+        self.keterangan_perangkat = ""
+        self._kunci = threading.Lock()
+        self._cache_prompt = {}
+
+    # ---------- Model ----------
+    def muat(self):
+        with self._kunci:
+            if self.model is None:
+                from omnivoice import OmniVoice
+
+                self.perangkat, dtype, self.keterangan_perangkat = deteksi_perangkat()
+                print(f"Memuat OmniVoice di {self.keterangan_perangkat} ...")
+                self.model = OmniVoice.from_pretrained(MODEL_ID, device_map=self.perangkat, dtype=dtype)
+        return self.model
+
+    # ---------- Profil suara ----------
+    def daftar_profil(self):
+        if not FOLDER_SUARA.exists():
+            return []
+        return sorted(
+            p.name for p in FOLDER_SUARA.iterdir() if (p / "prompt.pt").exists()
+        )
+
+    def info_profil(self, nama):
+        folder = FOLDER_SUARA / nama
+        transkrip = (folder / "transkrip.txt").read_text(encoding="utf-8") if (folder / "transkrip.txt").exists() else ""
+        ref = folder / "ref.wav"
+        return (str(ref) if ref.exists() else None), transkrip
+
+    def transkripsi(self, path_audio, model_asr=None):
+        """Transkrip otomatis rekaman (Whisper). Model diunduh saat pertama dipakai."""
+        from transformers import pipeline
+        import torch
+
+        with self._kunci:
+            if self.asr is None:
+                gpu = torch.cuda.is_available()
+                nama = model_asr or ("openai/whisper-large-v3-turbo" if gpu else "openai/whisper-small")
+                print(f"Memuat Whisper {nama} untuk transkripsi ...")
+                self.asr = pipeline(
+                    "automatic-speech-recognition", model=nama,
+                    device="cuda:0" if gpu else "cpu",
+                    dtype=torch.float16 if gpu else torch.float32,
+                )
+        audio, sr = self._baca_audio(path_audio)
+        hasil = self.asr({"array": audio, "sampling_rate": sr}, generate_kwargs={"language": "indonesian"})
+        return hasil["text"].strip()
+
+    def simpan_profil(self, nama, path_audio, transkrip):
+        """Buat profil suara (kloning) dari satu rekaman + transkripnya."""
+        if not nama or not nama.strip():
+            raise ValueError("Nama profil wajib diisi.")
+        if not path_audio:
+            raise ValueError("Unggah atau rekam suara dulu.")
+        if not transkrip or not transkrip.strip():
+            raise ValueError("Transkrip wajib diisi (ketik persis yang diucapkan, atau klik Transkrip otomatis).")
+
+        model = self.muat()
+        folder = FOLDER_SUARA / slug(nama)
+        folder.mkdir(parents=True, exist_ok=True)
+
+        audio, sr = self._baca_audio(path_audio)
+        durasi = len(audio) / sr
+        sf.write(folder / "ref.wav", audio, sr)
+        (folder / "transkrip.txt").write_text(transkrip.strip() + "\n", encoding="utf-8")
+
+        prompt = model.create_voice_clone_prompt(ref_audio=str(folder / "ref.wav"), ref_text=transkrip.strip())
+        prompt.save(str(folder / "prompt.pt"))
+        self._cache_prompt.pop(folder.name, None)
+        return folder.name, durasi
+
+    def hapus_profil(self, nama):
+        folder = FOLDER_SUARA / nama
+        if folder.exists() and folder.parent == FOLDER_SUARA:
+            shutil.rmtree(folder)
+        self._cache_prompt.pop(nama, None)
+
+    def _prompt(self, nama):
+        if nama not in self._cache_prompt:
+            from omnivoice.models.omnivoice import VoiceClonePrompt
+
+            path = FOLDER_SUARA / nama / "prompt.pt"
+            if not path.exists():
+                raise ValueError(f"Profil suara '{nama}' belum ada. Buat dulu di tab Kloning Suara.")
+            self._cache_prompt[nama] = VoiceClonePrompt.load(str(path))
+        return self._cache_prompt[nama]
+
+    @staticmethod
+    def _baca_audio(path):
+        import librosa
+
+        audio, sr = librosa.load(path, sr=24000, mono=True)
+        return audio.astype(np.float32), sr
+
+    # ---------- Generate ----------
+    def generate(self, teks, profil, kecepatan=1.0, langkah=32, pakai_pelafalan=True, nama_file=None):
+        teks = (teks or "").strip()
+        if not teks:
+            raise ValueError("Naskah masih kosong.")
+        if pakai_pelafalan:
+            teks = pelafalan.terapkan(teks)
+
+        model = self.muat()
+        audio = model.generate(
+            text=teks,
+            language=BAHASA,
+            voice_clone_prompt=self._prompt(profil),
+            speed=None if abs(kecepatan - 1.0) < 1e-3 else float(kecepatan),
+            num_step=int(langkah),
+        )[0]
+
+        FOLDER_OUTPUT.mkdir(parents=True, exist_ok=True)
+        dasar = nama_file or f"surya-vo_{datetime.now():%Y-%m-%d_%H-%M-%S}"
+        path_wav = FOLDER_OUTPUT / f"{dasar}.wav"
+        sf.write(path_wav, audio, model.sampling_rate)
+        path_mp3 = self._ke_mp3(path_wav)
+        return {"wav": str(path_wav), "mp3": str(path_mp3) if path_mp3 else None, "teks": teks,
+                "durasi": len(audio) / model.sampling_rate}
+
+    @staticmethod
+    def _ke_mp3(path_wav):
+        if not shutil.which("ffmpeg"):
+            return None
+        from pydub import AudioSegment
+
+        path_mp3 = Path(path_wav).with_suffix(".mp3")
+        AudioSegment.from_wav(path_wav).export(path_mp3, format="mp3", bitrate="192k")
+        return path_mp3

@@ -1,0 +1,12 @@
+# Data pribadi: rekaman & profil suara, hasil VO
+suara/
+output/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+.DS_Store
+.gradio/

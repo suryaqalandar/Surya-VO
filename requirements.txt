@@ -1,0 +1,6 @@
+# Pasang PyTorch dulu sesuai perangkat (lihat README), lalu:
+omnivoice>=0.1.4
+gradio>=5
+librosa
+soundfile
+pydub
