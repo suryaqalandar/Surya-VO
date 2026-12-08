@@ -13,7 +13,7 @@ Mesinnya memakai model open-source [OmniVoice](https://github.com/k2-fsa/OmniVoi
 
 ## Cara 1: Google Colab (tanpa GPU di komputer)
 
-1. Buka [colab.research.google.com](https://colab.research.google.com), pilih **File → Open notebook → GitHub**, centang *Include private repos*, lalu pilih `suryaqalandar/Surya-VO` → `colab/Surya_VO_Colab.ipynb`.
+1. Buka notebook: [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/suryaqalandar/Surya-VO/blob/main/colab/Surya_VO_Colab.ipynb)
 2. Ikuti petunjuk di dalam notebook (ganti runtime ke **T4 GPU**, lalu jalankan sel dari atas).
 3. Klik link `…gradio.live` yang muncul.
 
