@@ -78,3 +78,20 @@ def pecah(teks, deteksi_arab=True):
 def jeda_setelah(teks):
     """Jeda (detik) setelah potongan: lebih panjang jika potongan berakhir di akhir kalimat."""
     return 0.30 if _AKHIR_KALIMAT.search(teks) else 0.08
+
+
+_BATAS_KALIMAT = re.compile(r"(?<=[.!?؟…])\s+")
+
+
+def pecah_kalimat(teks):
+    """Pecah teks menjadi kalimat; kalimat yang sangat pendek digabung ke sebelumnya."""
+    hasil = []
+    for k in _BATAS_KALIMAT.split(teks.strip()):
+        k = k.strip()
+        if not k:
+            continue
+        if hasil and len(_ADA_HURUF.findall(k)) < 12:
+            hasil[-1] = hasil[-1] + " " + k
+        else:
+            hasil.append(k)
+    return hasil

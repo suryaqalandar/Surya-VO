@@ -11,7 +11,10 @@ Mesinnya memakai model open-source [OmniVoice](https://github.com/k2-fsa/OmniVoi
 - **3 bahasa: Indonesia, Arab, Inggris**: tulisan Arab (huruf hijaiyah) otomatis dibaca dengan lafal Arab, dan istilah Inggris ditandai `[en]…[/en]`. Naskah dipecah per bahasa, lalu disambung dengan jeda alami.
 - **Kamus pelafalan**: mengubah ejaan sebelum dibacakan, misalnya *Allah → Alloh* dan *Al-Insyirah → Al-Insyiroh*. Kamus bisa diedit dari web app.
 - **Uji ejaan**: bandingkan beberapa ejaan untuk satu kata (mis. *Alloh*, *Allooh*, *Al-looh*) dalam sekali klik, lalu simpan yang terbaik ke kamus.
-- **Kecepatan & kualitas**: atur kecepatan bicara, dan pilih Cepat, Bagus, atau Terbaik.
+- **Mode Studio**: tiap kalimat dibuat 3 kali, lalu Whisper memilih versi yang ucapannya paling tepat. Kalimat yang salah ucap, terpotong, atau terlalu cepat otomatis tersingkir.
+- **Istilah Islami otomatis**: Allah, Rasulullah, Insya Allah, Alhamdulillah, SAW, SWT, dan lainnya otomatis dibaca dengan lafal Arab (tulisan Arab berharakat), jadi naskah cukup ditulis Latin.
+- **Mastering**: volume diseragamkan ke standar YouTube/podcast (-16 LUFS), dengung rendah dibuang, dinamika dihaluskan.
+- **Kecepatan & kualitas**: atur kecepatan bicara, dan pilih Cepat, Bagus, atau Studio.
 
 ## Cara 1: Google Colab (tanpa GPU di komputer)
 
@@ -49,7 +52,7 @@ python app.py
 
 Buka <http://127.0.0.1:7860>. Perangkat tercepat (NVIDIA, Apple Silicon, atau CPU) dipilih otomatis.
 
-Agar bisa menyimpan hasil dalam format **MP3**, pasang [ffmpeg](https://ffmpeg.org/download.html). Tanpa ffmpeg, hasil tetap tersedia dalam format WAV.
+Agar bisa menyimpan MP3 dan memakai mastering, pasang [ffmpeg](https://ffmpeg.org/download.html). Tanpa ffmpeg, hasil tetap tersedia dalam format WAV.
 
 **Perkiraan kecepatan** untuk 10 detik VO: GPU NVIDIA sekitar 1–2 detik, Apple Silicon sekitar 10–20 detik, CPU sekitar 1 menit.
 
@@ -79,7 +82,7 @@ Untuk ayat dan doa, **pakai tulisan Arab berharakat**. Hasil uji: ayat yang ditu
 
 ```bash
 python vo.py "Sesungguhnya bersama kesulitan ada kemudahan."
-python vo.py -f naskah.txt -o adegan-1
+python vo.py -f naskah.txt -o adegan-1 --studio
 python vo.py --klon rekaman.wav --transkrip "Kalimat yang diucapkan."
 ```
 
@@ -93,6 +96,7 @@ vo.py                      perintah terminal
 surya_vo/mesin.py          memuat model, profil suara, generate
 surya_vo/pelafalan.py      kamus pelafalan
 surya_vo/bahasa.py         pemecah naskah per bahasa (Indonesia/Arab/Inggris)
+surya_vo/kualitas.py       penilaian kandidat (mode Studio) dan mastering
 contoh/                    contoh naskah
 data/pelafalan.json        daftar aturan pelafalan
 colab/Surya_VO_Colab.ipynb notebook Google Colab

@@ -33,7 +33,10 @@ def validasi(aturan):
         dari = str((a or {}).get("dari", "")).strip()
         ke = str((a or {}).get("ke", "")).strip()
         if dari and ke:
-            bersih.append({"dari": dari, "ke": ke})
+            baris = {"dari": dari, "ke": ke}
+            if (a or {}).get("persis"):
+                baris["persis"] = True  # cocokkan huruf besar/kecil persis (mis. SAW, SWT)
+            bersih.append(baris)
     return bersih
 
 
@@ -66,7 +69,8 @@ def terapkan(teks, aturan=None):
     if aturan is None:
         aturan = baca_aturan()
     for a in sorted(aturan, key=lambda x: len(x["dari"]), reverse=True):
-        pola = re.compile(r"(?<!\w)" + re.escape(a["dari"]) + r"(?!\w)", re.IGNORECASE)
+        flag = 0 if a.get("persis") else re.IGNORECASE
+        pola = re.compile(r"(?<!\w)" + re.escape(a["dari"]) + r"(?!\w)", flag)
         teks = pola.sub(lambda m, ke=a["ke"]: _sesuaikan_kapital(m.group(0), ke), teks)
     return teks
 
@@ -86,3 +90,12 @@ def set_aturan(dari, ke, path=FILE_PELAFALAN):
 def ganti_kata(teks, kata, pengganti):
     """Ganti kata utuh `kata` dengan `pengganti` (huruf besar/kecil diabaikan)."""
     return terapkan(teks, [{"dari": kata, "ke": pengganti}])
+
+
+def pasang_bawaan(path=FILE_PELAFALAN):
+    """Gabungkan kamus bawaan ke kamus pengguna (aturan dengan kata sama diganti versi bawaan)."""
+    aturan = baca_aturan(path)
+    bawaan = baca_aturan(KAMUS_BAWAAN)
+    kunci = {a["dari"].lower() for a in bawaan}
+    gabung = bawaan + [a for a in aturan if a["dari"].lower() not in kunci]
+    return simpan_aturan(gabung, path)

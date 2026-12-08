@@ -62,3 +62,29 @@ def test_ringkas_segmen():
     assert Mesin.ringkas_segmen([("id", "Halo.")]) == "Halo."
     assert Mesin.ringkas_segmen([("id", "Alloh berfirman:"), ("arb", "إِنَّ")]) == \
         "[Indonesia] Alloh berfirman:\n[Arab] إِنَّ"
+
+
+def test_studio_memilih_kandidat_terbaik():
+    m = buat_mesin()
+    urutan = iter([
+        # kalimat 1: kandidat ke-2 yang benar
+        "bersama kesulitan", "bersama kesulitan ada kemudahan", "kesulitan",
+        # kalimat 2 (Arab): kandidat ke-3 yang benar
+        "فإنم العسر", "العسر", "فإن مع العسر يسرا",
+    ])
+    m._transkrip_banyak = lambda audios, kode, sr: [next(urutan) for _ in audios]
+    teks = "Bersama kesulitan ada kemudahan. فَإِنَّ مَعَ الْعُسْرِ يُسْرًا."
+    laporan = []
+    (audio,), (segmen,) = m._sintesis([teks], "x", kandidat=3, laporan=laporan)
+    # 2 potongan x 3 kandidat = 6 audio dibuat
+    assert sum(len(p["text"]) for p in m.model.panggilan) == 6
+    terpilih = {l["teks"]: l["terdengar"] for l in laporan}
+    assert terpilih["Bersama kesulitan ada kemudahan."] == "bersama kesulitan ada kemudahan"
+    assert terpilih["فَإِنَّ مَعَ الْعُسْرِ يُسْرًا."] == "فإن مع العسر يسرا"
+    assert m.model.panggilan[0]["fade_duration"] == 0.015
+
+
+def test_pecah_kalimat():
+    from surya_vo.bahasa import pecah_kalimat
+    assert pecah_kalimat("Kalimat pertama ini. Kalimat kedua juga. Ya.") == [
+        "Kalimat pertama ini.", "Kalimat kedua juga. Ya."]

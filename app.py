@@ -12,7 +12,25 @@ from surya_vo.mesin import FOLDER_DATA, Mesin
 
 mesin = Mesin()
 
-KUALITAS = {"Cepat (16 langkah)": 16, "Bagus (32 langkah)": 32, "Terbaik (48 langkah, lambat)": 48}
+# nama: (langkah difusi, jumlah kandidat per kalimat)
+KUALITAS = {
+    "Cepat": (16, 1),
+    "Bagus": (32, 1),
+    "Studio (terbaik)": (48, 3),
+}
+
+
+def _ada_gpu():
+    try:
+        import torch
+        return torch.cuda.is_available()
+    except Exception:
+        return False
+
+
+KUALITAS_AWAL = "Studio (terbaik)" if _ada_gpu() else "Bagus"
+INFO_KUALITAS = ("Studio: tiap kalimat dibuat 3 kali, lalu Whisper memilih yang ucapannya paling tepat. "
+                 "Paling bagus, sekitar 3–4× lebih lama. Disarankan dengan GPU.")
 
 
 def pilihan_profil():
@@ -28,18 +46,23 @@ def pratinjau(teks, pakai, arab):
     return Mesin.ringkas_segmen(segmen) if segmen else ""
 
 
-def buat_vo(teks, profil, kecepatan, kualitas, pakai, arab, progress=gr.Progress()):
+def buat_vo(teks, profil, kecepatan, kualitas, pakai, arab, master, progress=gr.Progress()):
     if not profil:
         raise gr.Error("Belum ada profil suara. Buat dulu di tab Kloning.")
     progress(0.1, desc="Memuat model (pertama kali agak lama)…")
     try:
         mesin.muat()
-        progress(0.3, desc="Membuat suara…")
-        hasil = mesin.generate(teks, profil, kecepatan, KUALITAS[kualitas], pakai, deteksi_arab=arab)
+        langkah, kandidat = KUALITAS[kualitas]
+        progress(0.3, desc="Membuat suara…" if kandidat == 1 else "Mode Studio: membuat & memilih kandidat terbaik…")
+        hasil = mesin.generate(teks, profil, kecepatan, langkah, pakai, deteksi_arab=arab,
+                               kandidat=kandidat, master=master)
     except ValueError as e:
         raise gr.Error(str(e))
     unduhan = [p for p in (hasil["mp3"], hasil["wav"]) if p]
     status = f"Selesai: {hasil['durasi']:.1f} detik audio · {mesin.keterangan_perangkat}"
+    if hasil["laporan"]:
+        sempurna = sum(1 for l in hasil["laporan"] if l["skor"] < 0.05)
+        status += f" · Studio: {sempurna}/{len(hasil['laporan'])} kalimat terverifikasi tepat"
     return hasil["wav"], unduhan, hasil["teks"], status
 
 
@@ -86,8 +109,17 @@ def muat_tabel():
 
 def simpan_tabel(tabel):
     baris = tabel.values.tolist() if hasattr(tabel, "values") else (tabel or [])
-    aturan = pelafalan.simpan_aturan([{"dari": r[0], "ke": r[1]} for r in baris if len(r) >= 2])
+    persis = {a["dari"] for a in pelafalan.baca_aturan() if a.get("persis")}
+    aturan = pelafalan.simpan_aturan([
+        {"dari": r[0], "ke": r[1], "persis": str(r[0]).strip() in persis} for r in baris if len(r) >= 2])
     return [[a["dari"], a["ke"]] for a in aturan], f"Kamus tersimpan ({len(aturan)} aturan)."
+
+
+def pasang_istilah():
+    aturan = pelafalan.pasang_bawaan()
+    return [[a["dari"], a["ke"]] for a in aturan], (
+        f"Istilah Islami bawaan terpasang ({len(aturan)} aturan). Allah, Rasulullah, Insya Allah, SAW, SWT, dll. "
+        "kini otomatis dibaca dengan lafal Arab.")
 
 
 # ---------- Uji ejaan ----------
@@ -100,7 +132,7 @@ def uji_ejaan(profil, kata, varian_teks, kalimat, kualitas, arab, progress=gr.Pr
     varian = [v.strip() for v in (varian_teks or "").splitlines() if v.strip()][:MAKS_VARIAN]
     progress(0.2, desc=f"Membuat {len(varian)} versi…")
     try:
-        hasil = mesin.uji_ejaan(kalimat, kata, varian, profil, KUALITAS[kualitas], deteksi_arab=arab)
+        hasil = mesin.uji_ejaan(kalimat, kata, varian, profil, KUALITAS[kualitas][0], deteksi_arab=arab)
     except ValueError as e:
         raise gr.Error(str(e))
     keluaran = []
@@ -130,7 +162,8 @@ PANDUAN_3_BAHASA = """
 
 **Memaksa lafal Arab untuk tulisan Latin**: `[ar]…[/ar]`. **Memaksa lafal Indonesia**: `[id]…[/id]`.
 
-Tanda-tanda ini juga bisa dipasang di **Kamus**, misalnya *Allah* → `اللّٰه`, supaya terpasang otomatis.
+**Istilah Islami** (Allah, Rasulullah, Insya Allah, Alhamdulillah, SAW, SWT, dll.) **otomatis** diubah ke tulisan Arab
+oleh **Kamus**, jadi cukup tulis Latin seperti biasa. Tambahkan istilah lain di tab Kamus.
 Ketuk **Pratinjau teks** untuk melihat pembagian bahasanya sebelum generate.
 """
 
@@ -143,10 +176,11 @@ with gr.Blocks(title="Surya VO") as demo:
         with gr.Row():
             profil = gr.Dropdown(label="Suara", choices=mesin.daftar_profil(), interactive=True, allow_custom_value=True)
             kecepatan = gr.Slider(0.7, 1.3, value=1.0, step=0.05, label="Kecepatan bicara")
-            kualitas = gr.Radio(list(KUALITAS), value="Bagus (32 langkah)", label="Kualitas")
+            kualitas = gr.Radio(list(KUALITAS), value=KUALITAS_AWAL, label="Kualitas", info=INFO_KUALITAS)
         with gr.Row():
             pakai_kamus = gr.Checkbox(value=True, label="Terapkan kamus pelafalan")
             pakai_arab = gr.Checkbox(value=True, label="Tulisan Arab dibaca dengan lafal Arab")
+            pakai_master = gr.Checkbox(value=True, label="Mastering (volume standar YouTube/podcast)")
         with gr.Accordion("Cara menulis naskah 3 bahasa (Indonesia, Arab, Inggris)", open=False):
             gr.Markdown(PANDUAN_3_BAHASA)
         with gr.Row():
@@ -186,7 +220,7 @@ with gr.Blocks(title="Surya VO") as demo:
         with gr.Row():
             uji_profil = gr.Dropdown(label="Suara", choices=mesin.daftar_profil(), interactive=True, allow_custom_value=True)
             uji_kata = gr.Textbox(label="Kata yang diuji (seperti tertulis di naskah)", value="Allah")
-            uji_kualitas = gr.Radio(list(KUALITAS), value="Cepat (16 langkah)", label="Kualitas")
+            uji_kualitas = gr.Radio(["Cepat", "Bagus"], value="Cepat", label="Kualitas")
         uji_arab = gr.Checkbox(value=True, label="Tulisan Arab dibaca dengan lafal Arab")
         uji_varian = gr.Textbox(label=f"Varian ejaan (satu per baris, maks. {MAKS_VARIAN}; boleh tulisan Arab atau [en]…[/en])", lines=5,
                                 value="Alloh\nAllooh\nAl-looh\nاللّٰه")
@@ -202,12 +236,14 @@ with gr.Blocks(title="Surya VO") as demo:
         gr.Markdown("Kata di kolom kiri diganti ejaan di kolom kanan sebelum dibacakan. Berlaku untuk kata utuh, huruf besar/kecil tidak dibedakan.")
         tabel = gr.Dataframe(headers=["Tulisan di naskah", "Dibaca sebagai"], datatype=["str", "str"],
                              column_count=(2, "fixed"), interactive=True)
-        btn_simpan_kamus = gr.Button("Simpan kamus", variant="primary")
+        with gr.Row():
+            btn_simpan_kamus = gr.Button("Simpan kamus", variant="primary")
+            btn_pasang_istilah = gr.Button("Pasang istilah Islami bawaan")
         status_kamus = gr.Markdown()
 
     # Event
     btn_pratinjau.click(pratinjau, [naskah, pakai_kamus, pakai_arab], teks_dibaca)
-    btn_buat.click(buat_vo, [naskah, profil, kecepatan, kualitas, pakai_kamus, pakai_arab],
+    btn_buat.click(buat_vo, [naskah, profil, kecepatan, kualitas, pakai_kamus, pakai_arab, pakai_master],
                    [audio_hasil, file_hasil, teks_dibaca, status_gen])
     btn_transkrip.click(transkrip_otomatis, rekaman, transkrip)
     btn_simpan.click(simpan_profil, [nama_profil, rekaman, transkrip, setuju], [status_klon, profil, profil_ada]).then(
@@ -216,6 +252,7 @@ with gr.Blocks(title="Surya VO") as demo:
     btn_hapus.click(hapus_profil, profil_ada, [status_klon, profil, profil_ada]).then(
         pilihan_profil, None, uji_profil)
     btn_simpan_kamus.click(simpan_tabel, tabel, [tabel, status_kamus])
+    btn_pasang_istilah.click(pasang_istilah, None, [tabel, status_kamus])
     btn_uji.click(uji_ejaan, [uji_profil, uji_kata, uji_varian, uji_kalimat, uji_kualitas, uji_arab],
                   [*audio_uji, pilih_ejaan, btn_simpan_ejaan, status_uji])
     btn_simpan_ejaan.click(simpan_ejaan, [uji_kata, pilih_ejaan], [tabel, status_uji])

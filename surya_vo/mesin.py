@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from . import bahasa, pelafalan
+from . import bahasa, kualitas, pelafalan
 
 MODEL_ID = os.environ.get("SURYA_VO_MODEL", "k2-fsa/OmniVoice")
 FOLDER_DATA = Path(os.environ.get("SURYA_VO_DATA", Path(__file__).resolve().parent.parent))
@@ -67,8 +67,8 @@ class Mesin:
         ref = folder / "ref.wav"
         return (str(ref) if ref.exists() else None), transkrip
 
-    def transkripsi(self, path_audio, model_asr=None):
-        """Transkrip otomatis rekaman (Whisper). Model diunduh saat pertama dipakai."""
+    def _muat_asr(self, model_asr=None):
+        """Whisper untuk transkripsi & penilaian kandidat. Diunduh saat pertama dipakai."""
         from transformers import pipeline
         import torch
 
@@ -76,15 +76,34 @@ class Mesin:
             if self.asr is None:
                 gpu = torch.cuda.is_available()
                 nama = model_asr or ("openai/whisper-large-v3-turbo" if gpu else "openai/whisper-small")
-                print(f"Memuat Whisper {nama} untuk transkripsi ...")
+                print(f"Memuat Whisper {nama} ...")
                 self.asr = pipeline(
                     "automatic-speech-recognition", model=nama,
                     device="cuda:0" if gpu else "cpu",
                     dtype=torch.float16 if gpu else torch.float32,
+                    chunk_length_s=30,
                 )
+        return self.asr
+
+    def transkripsi(self, path_audio, model_asr=None):
+        """Transkrip otomatis rekaman (Whisper)."""
+        asr = self._muat_asr(model_asr)
         audio, sr = self._baca_audio(path_audio)
-        hasil = self.asr({"array": audio, "sampling_rate": sr}, generate_kwargs={"language": "indonesian"})
+        hasil = asr({"array": audio, "sampling_rate": sr}, generate_kwargs={"language": "indonesian"})
         return hasil["text"].strip()
+
+    def _transkrip_banyak(self, audios, kode_bahasa, sr):
+        """Transkrip beberapa audio sekaligus, masing-masing dengan bahasanya."""
+        import librosa
+
+        asr = self._muat_asr()
+        hasil = []
+        for audio, kode in zip(audios, kode_bahasa):
+            a16 = librosa.resample(np.asarray(audio, dtype=np.float32), orig_sr=sr, target_sr=16000)
+            r = asr({"array": a16, "sampling_rate": 16000},
+                    generate_kwargs={"language": kualitas.NAMA_WHISPER[kode]})
+            hasil.append(r["text"].strip())
+        return hasil
 
     def simpan_profil(self, nama, path_audio, transkrip):
         """Buat profil suara (kloning) dari satu rekaman + transkripnya."""
@@ -134,40 +153,66 @@ class Mesin:
 
     # ---------- Generate ----------
     # ---------- Sintesis multibahasa ----------
-    def _sintesis(self, daftar_teks, profil, kecepatan=1.0, langkah=32, deteksi_arab=True):
-        """Ubah beberapa teks menjadi audio. Tiap teks dipecah per bahasa (Indonesia/Arab/Inggris),
-        semua potongan dibuat sekaligus, lalu disambung dengan jeda alami."""
+    def _sintesis(self, daftar_teks, profil, kecepatan=1.0, langkah=32, deteksi_arab=True, kandidat=1,
+                  laporan=None):
+        """Ubah beberapa teks menjadi audio.
+
+        Tiap teks dipecah per bahasa (Indonesia/Arab/Inggris). Bila kandidat > 1 (mode Studio),
+        tiap kalimat dibuat beberapa kali dan Whisper memilih yang paling tepat ucapannya.
+        """
         model = self.muat()
         prompt = self._prompt(profil)
         speed = None if abs(kecepatan - 1.0) < 1e-3 else float(kecepatan)
+        sr = model.sampling_rate
 
         rencana = []
         for teks in daftar_teks:
             segmen = bahasa.pecah(teks, deteksi_arab)
+            if kandidat > 1:  # mode Studio: per kalimat agar tiap kalimat dipilih yang terbaik
+                segmen = [(k, kal) for k, t in segmen for kal in bahasa.pecah_kalimat(t)]
             if not segmen:
                 raise ValueError("Naskah tidak berisi kata yang bisa dibacakan.")
             rencana.append(segmen)
 
-        # Satu bahasa saja: langsung, tanpa dipotong (intonasi paling utuh)
-        tunggal = [i for i, sg in enumerate(rencana) if len(sg) == 1]
+        # Satu potongan saja: tanpa sambungan, intonasi paling utuh
+        tunggal = [(i, 0) for i, sg in enumerate(rencana) if len(sg) == 1]
         jamak = [(i, j) for i, sg in enumerate(rencana) if len(sg) > 1 for j in range(len(sg))]
         audio_seg = {}
 
         def jalankan(kunci, pad):
-            for awal in range(0, len(kunci), 8):  # batch 8 potongan agar memori aman
-                bagian = kunci[awal:awal + 8]
-                teks = [rencana[i][j][1] for i, j in bagian]
-                kode = [rencana[i][j][0] for i, j in bagian]
+            tugas = [(k, c) for k in kunci for c in range(kandidat)]
+            calon = {}
+            for awal in range(0, len(tugas), 8):  # batch 8 agar memori aman
+                bagian = tugas[awal:awal + 8]
+                teks = [rencana[i][j][1] for (i, j), _ in bagian]
+                kode = [rencana[i][j][0] for (i, j), _ in bagian]
                 hasil = model.generate(text=teks, language=kode, voice_clone_prompt=prompt,
                                        speed=speed, num_step=int(langkah), **pad)
-                audio_seg.update(zip(bagian, hasil))
+                for (k, _), a in zip(bagian, hasil):
+                    calon.setdefault(k, []).append(a)
+            if kandidat == 1:
+                audio_seg.update({k: v[0] for k, v in calon.items()})
+                return
+            # Nilai semua kandidat dengan Whisper, ambil skor terkecil
+            daftar = [(k, a) for k, v in calon.items() for a in v]
+            transkrip = self._transkrip_banyak([a for _, a in daftar],
+                                               [rencana[k[0]][k[1]][0] for k, _ in daftar], sr)
+            terbaik = {}
+            for (k, a), tr in zip(daftar, transkrip):
+                kode, target = rencana[k[0]][k[1]]
+                skor = kualitas.skor_kandidat(target, tr, kode, len(a) / sr)
+                if k not in terbaik or skor < terbaik[k][0]:
+                    terbaik[k] = (skor, a, tr)
+            for k, (skor, a, tr) in terbaik.items():
+                audio_seg[k] = a
+                if laporan is not None:
+                    laporan.append({"teks": rencana[k[0]][k[1]][1], "terdengar": tr, "skor": round(skor, 3)})
 
         if tunggal:
-            jalankan([(i, 0) for i in tunggal], {})
+            jalankan(tunggal, {})
         if jamak:
-            jalankan(jamak, {"pad_duration": 0.02})
+            jalankan(jamak, {"pad_duration": 0.02, "fade_duration": 0.015})
 
-        sr = model.sampling_rate
         keluaran = []
         for i, segmen in enumerate(rencana):
             if len(segmen) == 1:
@@ -189,23 +234,31 @@ class Mesin:
 
     # ---------- Generate ----------
     def generate(self, teks, profil, kecepatan=1.0, langkah=32, pakai_pelafalan=True, nama_file=None,
-                 deteksi_arab=True):
+                 deteksi_arab=True, kandidat=1, master=True):
         teks = (teks or "").strip()
         if not teks:
             raise ValueError("Naskah masih kosong.")
         if pakai_pelafalan:
             teks = pelafalan.terapkan(teks)
 
-        (audio,), (segmen,) = self._sintesis([teks], profil, kecepatan, langkah, deteksi_arab)
+        laporan = []
+        (audio,), (segmen,) = self._sintesis([teks], profil, kecepatan, langkah, deteksi_arab, kandidat, laporan)
         sr = self.model.sampling_rate
 
         FOLDER_OUTPUT.mkdir(parents=True, exist_ok=True)
         dasar = nama_file or f"surya-vo_{datetime.now():%Y-%m-%d_%H-%M-%S}"
         path_wav = FOLDER_OUTPUT / f"{dasar}.wav"
         sf.write(path_wav, audio, sr)
+        if master:
+            mentah = FOLDER_OUTPUT / f"{dasar}_mentah.wav"
+            os.replace(path_wav, mentah)
+            if kualitas.mastering(mentah, path_wav):
+                mentah.unlink()
+            else:
+                os.replace(mentah, path_wav)
         path_mp3 = self._ke_mp3(path_wav)
         return {"wav": str(path_wav), "mp3": str(path_mp3) if path_mp3 else None,
-                "teks": self.ringkas_segmen(segmen), "durasi": len(audio) / sr}
+                "teks": self.ringkas_segmen(segmen), "durasi": len(audio) / sr, "laporan": laporan}
 
     def uji_ejaan(self, kalimat, kata, varian, profil, langkah=16, deteksi_arab=True):
         """Buat satu audio per varian ejaan `kata` di dalam `kalimat`, sekaligus."""
