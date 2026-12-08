@@ -9,13 +9,12 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from . import pelafalan
+from . import bahasa, pelafalan
 
 MODEL_ID = os.environ.get("SURYA_VO_MODEL", "k2-fsa/OmniVoice")
 FOLDER_DATA = Path(os.environ.get("SURYA_VO_DATA", Path(__file__).resolve().parent.parent))
 FOLDER_SUARA = FOLDER_DATA / "suara"
 FOLDER_OUTPUT = FOLDER_DATA / "output"
-BAHASA = "id"
 
 
 def slug(nama):
@@ -134,32 +133,82 @@ class Mesin:
         return audio.astype(np.float32), sr
 
     # ---------- Generate ----------
-    def generate(self, teks, profil, kecepatan=1.0, langkah=32, pakai_pelafalan=True, nama_file=None):
+    # ---------- Sintesis multibahasa ----------
+    def _sintesis(self, daftar_teks, profil, kecepatan=1.0, langkah=32, deteksi_arab=True):
+        """Ubah beberapa teks menjadi audio. Tiap teks dipecah per bahasa (Indonesia/Arab/Inggris),
+        semua potongan dibuat sekaligus, lalu disambung dengan jeda alami."""
+        model = self.muat()
+        prompt = self._prompt(profil)
+        speed = None if abs(kecepatan - 1.0) < 1e-3 else float(kecepatan)
+
+        rencana = []
+        for teks in daftar_teks:
+            segmen = bahasa.pecah(teks, deteksi_arab)
+            if not segmen:
+                raise ValueError("Naskah tidak berisi kata yang bisa dibacakan.")
+            rencana.append(segmen)
+
+        # Satu bahasa saja: langsung, tanpa dipotong (intonasi paling utuh)
+        tunggal = [i for i, sg in enumerate(rencana) if len(sg) == 1]
+        jamak = [(i, j) for i, sg in enumerate(rencana) if len(sg) > 1 for j in range(len(sg))]
+        audio_seg = {}
+
+        def jalankan(kunci, pad):
+            for awal in range(0, len(kunci), 8):  # batch 8 potongan agar memori aman
+                bagian = kunci[awal:awal + 8]
+                teks = [rencana[i][j][1] for i, j in bagian]
+                kode = [rencana[i][j][0] for i, j in bagian]
+                hasil = model.generate(text=teks, language=kode, voice_clone_prompt=prompt,
+                                       speed=speed, num_step=int(langkah), **pad)
+                audio_seg.update(zip(bagian, hasil))
+
+        if tunggal:
+            jalankan([(i, 0) for i in tunggal], {})
+        if jamak:
+            jalankan(jamak, {"pad_duration": 0.02})
+
+        sr = model.sampling_rate
+        keluaran = []
+        for i, segmen in enumerate(rencana):
+            if len(segmen) == 1:
+                keluaran.append(audio_seg[(i, 0)])
+                continue
+            potong = []
+            for j, (_, t) in enumerate(segmen):
+                potong.append(audio_seg[(i, j)])
+                if j < len(segmen) - 1:
+                    potong.append(np.zeros(int(bahasa.jeda_setelah(t) * sr), dtype=np.float32))
+            keluaran.append(np.concatenate(potong))
+        return keluaran, rencana
+
+    @staticmethod
+    def ringkas_segmen(segmen):
+        if len(segmen) == 1 and segmen[0][0] == "id":
+            return segmen[0][1]
+        return "\n".join(f"[{bahasa.NAMA[k]}] {t}" for k, t in segmen)
+
+    # ---------- Generate ----------
+    def generate(self, teks, profil, kecepatan=1.0, langkah=32, pakai_pelafalan=True, nama_file=None,
+                 deteksi_arab=True):
         teks = (teks or "").strip()
         if not teks:
             raise ValueError("Naskah masih kosong.")
         if pakai_pelafalan:
             teks = pelafalan.terapkan(teks)
 
-        model = self.muat()
-        audio = model.generate(
-            text=teks,
-            language=BAHASA,
-            voice_clone_prompt=self._prompt(profil),
-            speed=None if abs(kecepatan - 1.0) < 1e-3 else float(kecepatan),
-            num_step=int(langkah),
-        )[0]
+        (audio,), (segmen,) = self._sintesis([teks], profil, kecepatan, langkah, deteksi_arab)
+        sr = self.model.sampling_rate
 
         FOLDER_OUTPUT.mkdir(parents=True, exist_ok=True)
         dasar = nama_file or f"surya-vo_{datetime.now():%Y-%m-%d_%H-%M-%S}"
         path_wav = FOLDER_OUTPUT / f"{dasar}.wav"
-        sf.write(path_wav, audio, model.sampling_rate)
+        sf.write(path_wav, audio, sr)
         path_mp3 = self._ke_mp3(path_wav)
-        return {"wav": str(path_wav), "mp3": str(path_mp3) if path_mp3 else None, "teks": teks,
-                "durasi": len(audio) / model.sampling_rate}
+        return {"wav": str(path_wav), "mp3": str(path_mp3) if path_mp3 else None,
+                "teks": self.ringkas_segmen(segmen), "durasi": len(audio) / sr}
 
-    def uji_ejaan(self, kalimat, kata, varian, profil, langkah=16):
-        """Buat satu audio per varian ejaan `kata` di dalam `kalimat`, sekaligus (batch)."""
+    def uji_ejaan(self, kalimat, kata, varian, profil, langkah=16, deteksi_arab=True):
+        """Buat satu audio per varian ejaan `kata` di dalam `kalimat`, sekaligus."""
         kalimat = (kalimat or "").strip()
         if not kalimat:
             raise ValueError("Kalimat uji masih kosong.")
@@ -174,17 +223,14 @@ class Mesin:
         aturan_lain = [a for a in pelafalan.baca_aturan() if a["dari"].lower() != kata.strip().lower()]
         teks = [pelafalan.terapkan(pelafalan.ganti_kata(kalimat, kata.strip(), v), aturan_lain) for v in varian]
 
-        model = self.muat()
-        audios = model.generate(
-            text=teks, language=BAHASA, voice_clone_prompt=self._prompt(profil), num_step=int(langkah),
-        )
+        audios, rencana = self._sintesis(teks, profil, 1.0, langkah, deteksi_arab)
         folder = FOLDER_OUTPUT / "uji-ejaan"
         folder.mkdir(parents=True, exist_ok=True)
         hasil = []
-        for i, (v, t, a) in enumerate(zip(varian, teks, audios), 1):
-            path = folder / f"{slug(kata)}_{i}_{slug(v)}.wav"
-            sf.write(path, a, model.sampling_rate)
-            hasil.append({"varian": v, "teks": t, "wav": str(path)})
+        for i, (v, a, sg) in enumerate(zip(varian, audios, rencana), 1):
+            path = folder / f"{slug(kata)}_{i}.wav"
+            sf.write(path, a, self.model.sampling_rate)
+            hasil.append({"varian": v, "teks": self.ringkas_segmen(sg).replace("\n", " · "), "wav": str(path)})
         return hasil
 
     @staticmethod

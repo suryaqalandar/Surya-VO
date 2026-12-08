@@ -8,6 +8,7 @@ Mesinnya memakai model open-source [OmniVoice](https://github.com/k2-fsa/OmniVoi
 
 - **Generate VO**: tulis naskah lalu dengarkan hasilnya, dan unduh dalam format MP3/WAV. Naskah panjang otomatis dipotong per kalimat lalu disambung.
 - **Kloning suara**: rekam langsung dari mikrofon atau unggah file, lalu isi transkripnya (atau pakai transkrip otomatis Whisper). Profil suara disimpan untuk dipakai berulang.
+- **3 bahasa: Indonesia, Arab, Inggris**: tulisan Arab (huruf hijaiyah) otomatis dibaca dengan lafal Arab, dan istilah Inggris ditandai `[en]…[/en]`. Naskah dipecah per bahasa, lalu disambung dengan jeda alami.
 - **Kamus pelafalan**: mengubah ejaan sebelum dibacakan, misalnya *Allah → Alloh* dan *Al-Insyirah → Al-Insyiroh*. Kamus bisa diedit dari web app.
 - **Uji ejaan**: bandingkan beberapa ejaan untuk satu kata (mis. *Alloh*, *Allooh*, *Al-looh*) dalam sekali klik, lalu simpan yang terbaik ke kamus.
 - **Kecepatan & kualitas**: atur kecepatan bicara, dan pilih Cepat, Bagus, atau Terbaik.
@@ -63,6 +64,17 @@ Profil `surya-vo` otomatis menjadi suara default.
 
 **Tips supaya suara mirip:** gunakan satu rekaman yang bersih tanpa musik, gema, atau suara orang lain. Kalau hasilnya kurang pas, coba rekaman lain. Rekaman pendek yang jernih biasanya lebih baik daripada rekaman panjang.
 
+## Naskah 3 bahasa
+
+| Tulis | Dibaca |
+|---|---|
+| `فَإِنَّ مَعَ الْعُسْرِ يُسْرًا` (huruf Arab, sebaiknya berharakat) | lafal Arab, otomatis |
+| `[en]growth mindset[/en]` | lafal Inggris |
+| `[ar]…[/ar]` / `[id]…[/id]` | paksa lafal Arab / Indonesia |
+| selain itu | bahasa Indonesia |
+
+Untuk ayat dan doa, **pakai tulisan Arab berharakat**. Hasil uji: ayat yang ditulis Latin (*fa inna ma'al 'usri yusro*) kehilangan huruf 'ain dan sebagian kata, sedangkan tulisan Arab terbaca tepat. Contoh lengkap ada di `contoh/naskah-3-bahasa.txt`.
+
 ## Dari terminal (tanpa web app)
 
 ```bash
@@ -80,9 +92,11 @@ app.py                     web app (Gradio)
 vo.py                      perintah terminal
 surya_vo/mesin.py          memuat model, profil suara, generate
 surya_vo/pelafalan.py      kamus pelafalan
+surya_vo/bahasa.py         pemecah naskah per bahasa (Indonesia/Arab/Inggris)
+contoh/                    contoh naskah
 data/pelafalan.json        daftar aturan pelafalan
 colab/Surya_VO_Colab.ipynb notebook Google Colab
-tests/                     tes kamus pelafalan (python -m pytest tests)
+tests/                     tes (python -m pytest tests)
 ```
 
 Folder `suara/` (rekaman dan profil) dan `output/` **tidak ikut** ke GitHub.
