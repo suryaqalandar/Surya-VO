@@ -24,3 +24,12 @@ def test_skor_memilih_yang_benar():
     assert baik < salah
     assert baik < terburu
     assert baik < pelan  # bacaan terlalu pelan tidak boleh menang
+
+
+def test_penyimpanan_mati_tanpa_token(monkeypatch, tmp_path):
+    from surya_vo import penyimpanan
+    monkeypatch.delenv("HF_DATASET", raising=False)
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    assert not penyimpanan.aktif()
+    assert penyimpanan.unduh_semua(tmp_path) is False
+    penyimpanan.simpan(tmp_path, "pelafalan.json")  # tidak melakukan apa-apa, tidak error

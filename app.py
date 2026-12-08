@@ -4,13 +4,34 @@ Jalankan:  python app.py            -> buka http://127.0.0.1:7860
 Di Colab:  python app.py --share    -> dapat link publik sementara
 """
 import argparse
+import os
 
-import gradio as gr
+# Di Hugging Face Spaces: data disimpan sementara di /tmp, lalu disinkronkan ke repo dataset privat
+DI_SPACES = bool(os.environ.get("SPACE_ID"))
+if DI_SPACES:
+    os.environ.setdefault("SURYA_VO_DATA", "/tmp/surya-vo-data")
 
-from surya_vo import bahasa, pelafalan
-from surya_vo.mesin import FOLDER_DATA, Mesin
+import gradio as gr  # noqa: E402
+
+try:  # ZeroGPU: GPU dipinjam hanya selama fungsi berjalan
+    import spaces
+
+    def GPU(durasi):
+        return spaces.GPU(duration=durasi)
+except ImportError:
+    def GPU(durasi):
+        return lambda fn: fn
+
+from surya_vo import bahasa, pelafalan, penyimpanan  # noqa: E402
+from surya_vo.mesin import FOLDER_DATA, Mesin  # noqa: E402
+
+if penyimpanan.aktif():
+    print("Mengambil profil suara & kamus dari", os.environ["HF_DATASET"])
+    penyimpanan.unduh_semua(FOLDER_DATA)
 
 mesin = Mesin()
+if DI_SPACES:
+    mesin.muat()  # ZeroGPU: model dimuat sekali saat mulai
 
 # nama: (langkah difusi, jumlah kandidat per kalimat)
 KUALITAS = {
@@ -40,12 +61,20 @@ def pilihan_profil():
 
 
 # ---------- Generate ----------
+def _durasi_vo(teks, profil, kecepatan, kualitas, *rest, **kw):
+    """Perkiraan detik GPU yang diminta ZeroGPU: makin panjang naskah / mode Studio, makin lama."""
+    langkah, kandidat = KUALITAS.get(kualitas, (32, 1))
+    detik = 15 + len(teks or "") / 40 * (langkah / 32) * (1 + 1.2 * (kandidat - 1))
+    return int(min(300, max(30, detik)))
+
+
 def pratinjau(teks, pakai, arab, angka_kata):
     teks = mesin.siapkan_teks(teks or "", pakai, angka_kata)
     segmen = bahasa.pecah(teks, arab)
     return Mesin.ringkas_segmen(segmen) if segmen else ""
 
 
+@GPU(_durasi_vo)
 def buat_vo(teks, profil, kecepatan, kualitas, pakai, arab, master, angka_kata, tempo_oto,
             progress=gr.Progress()):
     if not profil:
@@ -71,6 +100,7 @@ def buat_vo(teks, profil, kecepatan, kualitas, pakai, arab, master, angka_kata, 
 
 
 # ---------- Kloning ----------
+@GPU(60)
 def transkrip_otomatis(audio):
     if not audio:
         raise gr.Error("Unggah atau rekam suara dulu.")
@@ -78,6 +108,7 @@ def transkrip_otomatis(audio):
     return mesin.transkripsi(audio)
 
 
+@GPU(60)
 def simpan_profil(nama, audio, transkrip, setuju):
     if not setuju:
         raise gr.Error("Centang pernyataan bahwa rekaman ini suara Anda sendiri.")
@@ -130,6 +161,7 @@ def pasang_istilah():
 MAKS_VARIAN = 6
 
 
+@GPU(120)
 def uji_ejaan(profil, kata, varian_teks, kalimat, kualitas, arab, progress=gr.Progress()):
     if not profil:
         raise gr.Error("Belum ada profil suara. Buat dulu di tab Kloning.")
@@ -275,7 +307,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Surya VO")
     ap.add_argument("--share", action="store_true", help="Buat link publik sementara (untuk Google Colab)")
     ap.add_argument("--port", type=int, default=7860)
-    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--host", default="0.0.0.0" if DI_SPACES else "127.0.0.1")
     args = ap.parse_args()
     demo.queue(default_concurrency_limit=1).launch(
         server_name=args.host, server_port=args.port, share=args.share,

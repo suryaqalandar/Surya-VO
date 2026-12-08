@@ -26,6 +26,17 @@ Mesinnya memakai model open-source [OmniVoice](https://github.com/k2-fsa/OmniVoi
 
 Profil suara dan hasil VO tersimpan di Google Drive (`MyDrive/Surya-VO`).
 
+## Cara 3: Langsung di web (Hugging Face Spaces), tanpa Colab
+
+Surya VO bisa punya alamat web tetap, misalnya `huggingface.co/spaces/NAMA_ANDA/surya-vo`, yang langsung dibuka dari HP.
+Space-nya privat (hanya Anda), memakai **ZeroGPU**, dan profil suara serta kamus tersimpan permanen di dataset privat `NAMA_ANDA/surya-vo-data`.
+
+- **Syarat gratis:** akun Hugging Face dengan email terverifikasi dan berumur **lebih dari 30 hari**. Kuota GPU akun gratis kecil (sekitar 5 menit per hari, cukup untuk belasan VO pendek). Alternatifnya, langganan PRO $9 per bulan untuk 40 menit GPU per hari.
+- **Cara pasang:** jalankan sel 5 di notebook Colab (profil dan kamus dari Drive ikut tersalin), atau dari komputer:
+  ```bash
+  python pasang_hf.py --token hf_xxx --data /folder/data/Surya-VO
+  ```
+
 ## Cara 2: Di komputer sendiri
 
 Butuh **Python 3.10–3.12** dan ruang disk sekitar **5 GB** (model diunduh otomatis saat pertama dijalankan).
@@ -95,11 +106,13 @@ Hasil tersimpan di folder `output/`.
 ```
 app.py                     web app (Gradio)
 vo.py                      perintah terminal
+pasang_hf.py               pasang ke Hugging Face Spaces (ZeroGPU)
 surya_vo/mesin.py          memuat model, profil suara, generate
 surya_vo/pelafalan.py      kamus pelafalan
 surya_vo/bahasa.py         pemecah naskah per bahasa (Indonesia/Arab/Inggris)
 surya_vo/kualitas.py       penilaian kandidat (mode Studio) dan mastering
 surya_vo/angka.py          angka -> kata bahasa Indonesia
+surya_vo/penyimpanan.py    sinkron profil & kamus ke dataset HF (khusus Spaces)
 contoh/                    contoh naskah
 data/pelafalan.json        daftar aturan pelafalan
 colab/Surya_VO_Colab.ipynb notebook Google Colab

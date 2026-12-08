@@ -11,7 +11,7 @@ import json
 import numpy as np
 import soundfile as sf
 
-from . import angka, bahasa, kualitas, pelafalan
+from . import angka, bahasa, kualitas, pelafalan, penyimpanan
 
 MODEL_ID = os.environ.get("SURYA_VO_MODEL", "k2-fsa/OmniVoice")
 FOLDER_DATA = Path(os.environ.get("SURYA_VO_DATA", Path(__file__).resolve().parent.parent))
@@ -129,6 +129,8 @@ class Mesin:
         prompt.save(str(folder / "prompt.pt"))
         (folder / "info.json").unlink(missing_ok=True)
         self._cache_prompt.pop(folder.name, None)
+        self.laju_profil(folder.name)  # hitung & simpan laju bicara rekaman acuan
+        penyimpanan.simpan(FOLDER_DATA, f"suara/{folder.name}", pesan=f"Profil suara {folder.name}")
         return folder.name, durasi
 
     LAJU_TARGET = 13.0  # huruf/detik, tempo narasi yang wajar
@@ -166,6 +168,7 @@ class Mesin:
         folder = FOLDER_SUARA / nama
         if folder.exists() and folder.parent == FOLDER_SUARA:
             shutil.rmtree(folder)
+            penyimpanan.hapus(f"suara/{nama}")
         self._cache_prompt.pop(nama, None)
 
     def _prompt(self, nama):

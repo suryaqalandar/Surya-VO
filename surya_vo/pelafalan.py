@@ -50,6 +50,9 @@ def baca_aturan(path=FILE_PELAFALAN):
 def simpan_aturan(aturan, path=FILE_PELAFALAN):
     bersih = validasi(aturan)
     Path(path).write_text(json.dumps(bersih, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if Path(path) == FILE_PELAFALAN and path != KAMUS_BAWAAN:
+        from . import penyimpanan
+        penyimpanan.simpan(Path(path).parent, Path(path).name, pesan="Perbarui kamus pelafalan")
     return bersih
 
 
