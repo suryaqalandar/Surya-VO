@@ -122,7 +122,7 @@ class Mesin:
 
             path = FOLDER_SUARA / nama / "prompt.pt"
             if not path.exists():
-                raise ValueError(f"Profil suara '{nama}' belum ada. Buat dulu di tab Kloning Suara.")
+                raise ValueError(f"Profil suara '{nama}' belum ada. Buat dulu di tab Kloning.")
             self._cache_prompt[nama] = VoiceClonePrompt.load(str(path))
         return self._cache_prompt[nama]
 
@@ -157,6 +157,35 @@ class Mesin:
         path_mp3 = self._ke_mp3(path_wav)
         return {"wav": str(path_wav), "mp3": str(path_mp3) if path_mp3 else None, "teks": teks,
                 "durasi": len(audio) / model.sampling_rate}
+
+    def uji_ejaan(self, kalimat, kata, varian, profil, langkah=16):
+        """Buat satu audio per varian ejaan `kata` di dalam `kalimat`, sekaligus (batch)."""
+        kalimat = (kalimat or "").strip()
+        if not kalimat:
+            raise ValueError("Kalimat uji masih kosong.")
+        if not kata or not kata.strip():
+            raise ValueError("Isi kata yang diuji.")
+        if not varian:
+            raise ValueError("Isi minimal satu varian ejaan.")
+        if not re.search(r"(?<!\w)" + re.escape(kata.strip()) + r"(?!\w)", kalimat, re.IGNORECASE):
+            raise ValueError(f"Kata '{kata}' tidak ada di kalimat uji.")
+
+        # Kata lain di kalimat tetap memakai kamus; kata yang diuji diganti tiap varian
+        aturan_lain = [a for a in pelafalan.baca_aturan() if a["dari"].lower() != kata.strip().lower()]
+        teks = [pelafalan.terapkan(pelafalan.ganti_kata(kalimat, kata.strip(), v), aturan_lain) for v in varian]
+
+        model = self.muat()
+        audios = model.generate(
+            text=teks, language=BAHASA, voice_clone_prompt=self._prompt(profil), num_step=int(langkah),
+        )
+        folder = FOLDER_OUTPUT / "uji-ejaan"
+        folder.mkdir(parents=True, exist_ok=True)
+        hasil = []
+        for i, (v, t, a) in enumerate(zip(varian, teks, audios), 1):
+            path = folder / f"{slug(kata)}_{i}_{slug(v)}.wav"
+            sf.write(path, a, model.sampling_rate)
+            hasil.append({"varian": v, "teks": t, "wav": str(path)})
+        return hasil
 
     @staticmethod
     def _ke_mp3(path_wav):

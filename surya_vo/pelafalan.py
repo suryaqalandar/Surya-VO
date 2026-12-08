@@ -51,3 +51,20 @@ def terapkan(teks, aturan=None):
         pola = re.compile(r"(?<!\w)" + re.escape(a["dari"]) + r"(?!\w)", re.IGNORECASE)
         teks = pola.sub(lambda m, ke=a["ke"]: _sesuaikan_kapital(m.group(0), ke), teks)
     return teks
+
+
+def set_aturan(dari, ke, path=FILE_PELAFALAN):
+    """Tambah atau ganti satu aturan (pencocokan "dari" tanpa beda huruf besar/kecil)."""
+    aturan = baca_aturan(path)
+    for a in aturan:
+        if a["dari"].lower() == dari.strip().lower():
+            a["ke"] = ke.strip()
+            break
+    else:
+        aturan.append({"dari": dari.strip(), "ke": ke.strip()})
+    return simpan_aturan(aturan, path)
+
+
+def ganti_kata(teks, kata, pengganti):
+    """Ganti kata utuh `kata` dengan `pengganti` (huruf besar/kecil diabaikan)."""
+    return terapkan(teks, [{"dari": kata, "ke": pengganti}])

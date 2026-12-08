@@ -9,6 +9,7 @@ Mesinnya memakai model open-source [OmniVoice](https://github.com/k2-fsa/OmniVoi
 - **Generate VO**: tulis naskah lalu dengarkan hasilnya, dan unduh dalam format MP3/WAV. Naskah panjang otomatis dipotong per kalimat lalu disambung.
 - **Kloning suara**: rekam langsung dari mikrofon atau unggah file, lalu isi transkripnya (atau pakai transkrip otomatis Whisper). Profil suara disimpan untuk dipakai berulang.
 - **Kamus pelafalan**: mengubah ejaan sebelum dibacakan, misalnya *Allah → Alloh* dan *Al-Insyirah → Al-Insyiroh*. Kamus bisa diedit dari web app.
+- **Uji ejaan**: bandingkan beberapa ejaan untuk satu kata (mis. *Alloh*, *Allooh*, *Al-looh*) dalam sekali klik, lalu simpan yang terbaik ke kamus.
 - **Kecepatan & kualitas**: atur kecepatan bicara, dan pilih Cepat, Bagus, atau Terbaik.
 
 ## Cara 1: Google Colab (tanpa GPU di komputer)
@@ -53,7 +54,7 @@ Agar bisa menyimpan hasil dalam format **MP3**, pasang [ffmpeg](https://ffmpeg.o
 
 ## Langkah pertama: buat profil "Surya VO"
 
-1. Buka tab **Kloning Suara**.
+1. Buka tab **Kloning**.
 2. Rekam 5–15 detik suara Anda di ruangan tenang, dengan gaya bicara seperti saat membuat VO.
 3. Tulis transkripnya **persis** seperti yang diucapkan, atau klik *Transkrip otomatis* lalu periksa hasilnya.
 4. Beri nama profil `Surya VO`, centang pernyataan persetujuan, lalu klik **Simpan profil suara**.

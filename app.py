@@ -28,7 +28,7 @@ def pratinjau(teks, pakai):
 
 def buat_vo(teks, profil, kecepatan, kualitas, pakai, progress=gr.Progress()):
     if not profil:
-        raise gr.Error("Belum ada profil suara. Buat dulu di tab Kloning Suara.")
+        raise gr.Error("Belum ada profil suara. Buat dulu di tab Kloning.")
     progress(0.1, desc="Memuat model (pertama kali agak lama)…")
     try:
         mesin.muat()
@@ -88,10 +88,42 @@ def simpan_tabel(tabel):
     return [[a["dari"], a["ke"]] for a in aturan], f"Kamus tersimpan ({len(aturan)} aturan)."
 
 
+# ---------- Uji ejaan ----------
+MAKS_VARIAN = 6
+
+
+def uji_ejaan(profil, kata, varian_teks, kalimat, kualitas, progress=gr.Progress()):
+    if not profil:
+        raise gr.Error("Belum ada profil suara. Buat dulu di tab Kloning.")
+    varian = [v.strip() for v in (varian_teks or "").splitlines() if v.strip()][:MAKS_VARIAN]
+    progress(0.2, desc=f"Membuat {len(varian)} versi…")
+    try:
+        hasil = mesin.uji_ejaan(kalimat, kata, varian, profil, KUALITAS[kualitas])
+    except ValueError as e:
+        raise gr.Error(str(e))
+    keluaran = []
+    for i in range(MAKS_VARIAN):
+        if i < len(hasil):
+            h = hasil[i]
+            keluaran.append(gr.update(value=h["wav"], label=f"{i + 1}. {h['varian']}  ·  “{h['teks']}”", visible=True))
+        else:
+            keluaran.append(gr.update(value=None, visible=False))
+    pilihan = gr.update(choices=[h["varian"] for h in hasil], value=None, visible=True)
+    return [*keluaran, pilihan, gr.update(visible=True), "Dengarkan semuanya, lalu pilih yang paling pas."]
+
+
+def simpan_ejaan(kata, pilihan):
+    if not pilihan:
+        raise gr.Error("Pilih salah satu ejaan dulu.")
+    aturan = pelafalan.set_aturan(kata, pilihan)
+    tabel_baru = [[a["dari"], a["ke"]] for a in aturan]
+    return tabel_baru, f"Tersimpan: **{kata.strip()}** → dibaca **{pilihan}**. Generate VO berikutnya memakai ejaan ini."
+
+
 with gr.Blocks(title="Surya VO") as demo:
     gr.Markdown("# Surya VO\nVoice over dengan suara kloning sendiri. Gratis, tanpa API, berjalan di komputer Anda.")
 
-    with gr.Tab("Generate VO"):
+    with gr.Tab("Generate"):
         naskah = gr.Textbox(label="Naskah", lines=8, placeholder="Tulis naskah voice over di sini…")
         with gr.Row():
             profil = gr.Dropdown(label="Suara", choices=mesin.daftar_profil(), interactive=True, allow_custom_value=True)
@@ -106,7 +138,7 @@ with gr.Blocks(title="Surya VO") as demo:
         file_hasil = gr.File(label="Unduh (MP3 / WAV)", file_count="multiple")
         status_gen = gr.Markdown()
 
-    with gr.Tab("Kloning Suara"):
+    with gr.Tab("Kloning"):
         gr.Markdown(
             "Rekam atau unggah **5–15 detik** suara Anda yang jernih (ruangan tenang, tanpa musik), "
             "lalu tulis **persis** kalimat yang diucapkan. Gaya bicara di rekaman akan ditiru, "
@@ -127,7 +159,26 @@ with gr.Blocks(title="Surya VO") as demo:
         ref_audio = gr.Audio(label="Rekaman acuan", type="filepath", interactive=False)
         ref_teks = gr.Textbox(label="Transkrip", interactive=False)
 
-    with gr.Tab("Kamus Pelafalan"):
+    with gr.Tab("Uji Ejaan"):
+        gr.Markdown(
+            "Bandingkan beberapa ejaan untuk satu kata, misalnya cara menulis **Allah** agar terbaca pas. "
+            "Semua versi dibuat sekaligus. Pilih yang terbaik, lalu simpan ke kamus."
+        )
+        with gr.Row():
+            uji_profil = gr.Dropdown(label="Suara", choices=mesin.daftar_profil(), interactive=True, allow_custom_value=True)
+            uji_kata = gr.Textbox(label="Kata yang diuji (seperti tertulis di naskah)", value="Allah")
+            uji_kualitas = gr.Radio(list(KUALITAS), value="Cepat (16 langkah)", label="Kualitas")
+        uji_varian = gr.Textbox(label=f"Varian ejaan (satu per baris, maks. {MAKS_VARIAN})", lines=5,
+                                value="Alloh\nAllooh\nAl-looh\nAl-loh")
+        uji_kalimat = gr.Textbox(label="Kalimat uji (harus memuat kata di atas)",
+                                 value="Dengan menyebut nama Allah, segala puji bagi Allah.")
+        btn_uji = gr.Button("Buat semua versi", variant="primary")
+        audio_uji = [gr.Audio(type="filepath", visible=False, interactive=False) for _ in range(MAKS_VARIAN)]
+        pilih_ejaan = gr.Radio(label="Ejaan terbaik", choices=[], visible=False)
+        btn_simpan_ejaan = gr.Button("Simpan ke kamus", variant="primary", visible=False)
+        status_uji = gr.Markdown()
+
+    with gr.Tab("Kamus"):
         gr.Markdown("Kata di kolom kiri diganti ejaan di kolom kanan sebelum dibacakan. Berlaku untuk kata utuh, huruf besar/kecil tidak dibedakan.")
         tabel = gr.Dataframe(headers=["Tulisan di naskah", "Dibaca sebagai"], datatype=["str", "str"],
                              column_count=(2, "fixed"), interactive=True)
@@ -139,11 +190,17 @@ with gr.Blocks(title="Surya VO") as demo:
     btn_buat.click(buat_vo, [naskah, profil, kecepatan, kualitas, pakai_kamus],
                    [audio_hasil, file_hasil, teks_dibaca, status_gen])
     btn_transkrip.click(transkrip_otomatis, rekaman, transkrip)
-    btn_simpan.click(simpan_profil, [nama_profil, rekaman, transkrip, setuju], [status_klon, profil, profil_ada])
+    btn_simpan.click(simpan_profil, [nama_profil, rekaman, transkrip, setuju], [status_klon, profil, profil_ada]).then(
+        pilihan_profil, None, uji_profil)
     profil_ada.change(lihat_profil, profil_ada, [ref_audio, ref_teks])
-    btn_hapus.click(hapus_profil, profil_ada, [status_klon, profil, profil_ada])
+    btn_hapus.click(hapus_profil, profil_ada, [status_klon, profil, profil_ada]).then(
+        pilihan_profil, None, uji_profil)
     btn_simpan_kamus.click(simpan_tabel, tabel, [tabel, status_kamus])
-    demo.load(pilihan_profil, None, profil).then(pilihan_profil, None, profil_ada).then(muat_tabel, None, tabel).then(
+    btn_uji.click(uji_ejaan, [uji_profil, uji_kata, uji_varian, uji_kalimat, uji_kualitas],
+                  [*audio_uji, pilih_ejaan, btn_simpan_ejaan, status_uji])
+    btn_simpan_ejaan.click(simpan_ejaan, [uji_kata, pilih_ejaan], [tabel, status_uji])
+    demo.load(pilihan_profil, None, profil).then(pilihan_profil, None, profil_ada).then(
+        pilihan_profil, None, uji_profil).then(muat_tabel, None, tabel).then(
         lihat_profil, profil_ada, [ref_audio, ref_teks])
 
 

@@ -26,3 +26,13 @@ def test_kata_lain_tetap():
 def test_kapital():
     assert terapkan("ALLAH") == "ALLOH"
     assert terapkan("allah") == "alloh"
+
+
+def test_ganti_kata_dan_set_aturan(tmp_path):
+    from surya_vo.pelafalan import ganti_kata, set_aturan, baca_aturan
+    assert ganti_kata("Nama Allah, puji bagi allah.", "Allah", "Allooh") == "Nama Allooh, puji bagi allooh."
+    f = tmp_path / "k.json"
+    f.write_text('[{"dari": "Allah", "ke": "Alloh"}]', encoding="utf-8")
+    set_aturan("allah", "Al-looh", f)
+    set_aturan("Insyirah", "Insyiroh", f)
+    assert baca_aturan(f) == [{"dari": "Allah", "ke": "Al-looh"}, {"dari": "Insyirah", "ke": "Insyiroh"}]
