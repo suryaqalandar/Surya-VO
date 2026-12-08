@@ -71,7 +71,10 @@ def terapkan(teks, aturan=None):
     for a in sorted(aturan, key=lambda x: len(x["dari"]), reverse=True):
         flag = 0 if a.get("persis") else re.IGNORECASE
         pola = re.compile(r"(?<!\w)" + re.escape(a["dari"]) + r"(?!\w)", flag)
-        teks = pola.sub(lambda m, ke=a["ke"]: _sesuaikan_kapital(m.group(0), ke), teks)
+        if a.get("persis"):
+            teks = pola.sub(lambda m, ke=a["ke"]: ke, teks)  # singkatan: pakai pengganti apa adanya
+        else:
+            teks = pola.sub(lambda m, ke=a["ke"]: _sesuaikan_kapital(m.group(0), ke), teks)
     return teks
 
 

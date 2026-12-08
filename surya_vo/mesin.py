@@ -6,10 +6,12 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
+import json
+
 import numpy as np
 import soundfile as sf
 
-from . import bahasa, kualitas, pelafalan
+from . import angka, bahasa, kualitas, pelafalan
 
 MODEL_ID = os.environ.get("SURYA_VO_MODEL", "k2-fsa/OmniVoice")
 FOLDER_DATA = Path(os.environ.get("SURYA_VO_DATA", Path(__file__).resolve().parent.parent))
@@ -125,8 +127,40 @@ class Mesin:
 
         prompt = model.create_voice_clone_prompt(ref_audio=str(folder / "ref.wav"), ref_text=transkrip.strip())
         prompt.save(str(folder / "prompt.pt"))
+        (folder / "info.json").unlink(missing_ok=True)
         self._cache_prompt.pop(folder.name, None)
         return folder.name, durasi
+
+    LAJU_TARGET = 13.0  # huruf/detik, tempo narasi yang wajar
+
+    def laju_profil(self, nama):
+        """Laju bicara rekaman acuan (huruf per detik, hanya bagian bersuara). Disimpan di info.json."""
+        folder = FOLDER_SUARA / nama
+        info = folder / "info.json"
+        if info.exists():
+            try:
+                return json.loads(info.read_text(encoding="utf-8"))["laju"]
+            except Exception:
+                pass
+        ref, transkrip = folder / "ref.wav", folder / "transkrip.txt"
+        if not (ref.exists() and transkrip.exists()):
+            return None
+        import librosa
+
+        audio, sr = librosa.load(str(ref), sr=16000)
+        bersuara = sum(b - a for a, b in librosa.effects.split(audio, top_db=35)) / sr
+        huruf = len(kualitas.normalisasi(transkrip.read_text(encoding="utf-8"), "id").replace(" ", ""))
+        laju = round(huruf / bersuara, 2) if bersuara > 0 else None
+        if laju:
+            info.write_text(json.dumps({"laju": laju}), encoding="utf-8")
+        return laju
+
+    def faktor_tempo(self, nama):
+        """Percepat otomatis bila rekaman acuan dibaca pelan (maks. 1,35x). Tidak pernah memperlambat."""
+        laju = self.laju_profil(nama)
+        if not laju:
+            return 1.0
+        return float(min(1.35, max(1.0, self.LAJU_TARGET / laju)))
 
     def hapus_profil(self, nama):
         folder = FOLDER_SUARA / nama
@@ -154,7 +188,7 @@ class Mesin:
     # ---------- Generate ----------
     # ---------- Sintesis multibahasa ----------
     def _sintesis(self, daftar_teks, profil, kecepatan=1.0, langkah=32, deteksi_arab=True, kandidat=1,
-                  laporan=None):
+                  laporan=None, tempo_otomatis=True):
         """Ubah beberapa teks menjadi audio.
 
         Tiap teks dipecah per bahasa (Indonesia/Arab/Inggris). Bila kandidat > 1 (mode Studio),
@@ -162,6 +196,8 @@ class Mesin:
         """
         model = self.muat()
         prompt = self._prompt(profil)
+        if tempo_otomatis:
+            kecepatan = kecepatan * self.faktor_tempo(profil)
         speed = None if abs(kecepatan - 1.0) < 1e-3 else float(kecepatan)
         sr = model.sampling_rate
 
@@ -233,16 +269,24 @@ class Mesin:
         return "\n".join(f"[{bahasa.NAMA[k]}] {t}" for k, t in segmen)
 
     # ---------- Generate ----------
+    def siapkan_teks(self, teks, pakai_pelafalan=True, baca_angka=True):
+        """Kamus dulu (mis. 'QS.' -> 'Quran surat'), lalu angka -> kata."""
+        if pakai_pelafalan:
+            teks = pelafalan.terapkan(teks)
+        if baca_angka:
+            teks = angka.normalisasi_angka(teks)
+        return teks
+
     def generate(self, teks, profil, kecepatan=1.0, langkah=32, pakai_pelafalan=True, nama_file=None,
-                 deteksi_arab=True, kandidat=1, master=True):
+                 deteksi_arab=True, kandidat=1, master=True, baca_angka=True, tempo_otomatis=True):
         teks = (teks or "").strip()
         if not teks:
             raise ValueError("Naskah masih kosong.")
-        if pakai_pelafalan:
-            teks = pelafalan.terapkan(teks)
+        teks = self.siapkan_teks(teks, pakai_pelafalan, baca_angka)
 
         laporan = []
-        (audio,), (segmen,) = self._sintesis([teks], profil, kecepatan, langkah, deteksi_arab, kandidat, laporan)
+        (audio,), (segmen,) = self._sintesis([teks], profil, kecepatan, langkah, deteksi_arab, kandidat, laporan,
+                                             tempo_otomatis)
         sr = self.model.sampling_rate
 
         FOLDER_OUTPUT.mkdir(parents=True, exist_ok=True)
@@ -258,7 +302,8 @@ class Mesin:
                 os.replace(mentah, path_wav)
         path_mp3 = self._ke_mp3(path_wav)
         return {"wav": str(path_wav), "mp3": str(path_mp3) if path_mp3 else None,
-                "teks": self.ringkas_segmen(segmen), "durasi": len(audio) / sr, "laporan": laporan}
+                "teks": self.ringkas_segmen(segmen), "durasi": len(audio) / sr, "laporan": laporan,
+                "tempo": self.faktor_tempo(profil) if tempo_otomatis else 1.0}
 
     def uji_ejaan(self, kalimat, kata, varian, profil, langkah=16, deteksi_arab=True):
         """Buat satu audio per varian ejaan `kata` di dalam `kalimat`, sekaligus."""
@@ -274,7 +319,8 @@ class Mesin:
 
         # Kata lain di kalimat tetap memakai kamus; kata yang diuji diganti tiap varian
         aturan_lain = [a for a in pelafalan.baca_aturan() if a["dari"].lower() != kata.strip().lower()]
-        teks = [pelafalan.terapkan(pelafalan.ganti_kata(kalimat, kata.strip(), v), aturan_lain) for v in varian]
+        teks = [angka.normalisasi_angka(pelafalan.terapkan(pelafalan.ganti_kata(kalimat, kata.strip(), v), aturan_lain))
+                for v in varian]
 
         audios, rencana = self._sintesis(teks, profil, 1.0, langkah, deteksi_arab)
         folder = FOLDER_OUTPUT / "uji-ejaan"

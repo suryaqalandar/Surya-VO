@@ -40,13 +40,14 @@ def pilihan_profil():
 
 
 # ---------- Generate ----------
-def pratinjau(teks, pakai, arab):
-    teks = pelafalan.terapkan(teks or "") if pakai else (teks or "")
+def pratinjau(teks, pakai, arab, angka_kata):
+    teks = mesin.siapkan_teks(teks or "", pakai, angka_kata)
     segmen = bahasa.pecah(teks, arab)
     return Mesin.ringkas_segmen(segmen) if segmen else ""
 
 
-def buat_vo(teks, profil, kecepatan, kualitas, pakai, arab, master, progress=gr.Progress()):
+def buat_vo(teks, profil, kecepatan, kualitas, pakai, arab, master, angka_kata, tempo_oto,
+            progress=gr.Progress()):
     if not profil:
         raise gr.Error("Belum ada profil suara. Buat dulu di tab Kloning.")
     progress(0.1, desc="Memuat model (pertama kali agak lama)…")
@@ -55,11 +56,14 @@ def buat_vo(teks, profil, kecepatan, kualitas, pakai, arab, master, progress=gr.
         langkah, kandidat = KUALITAS[kualitas]
         progress(0.3, desc="Membuat suara…" if kandidat == 1 else "Mode Studio: membuat & memilih kandidat terbaik…")
         hasil = mesin.generate(teks, profil, kecepatan, langkah, pakai, deteksi_arab=arab,
-                               kandidat=kandidat, master=master)
+                               kandidat=kandidat, master=master, baca_angka=angka_kata,
+                               tempo_otomatis=tempo_oto)
     except ValueError as e:
         raise gr.Error(str(e))
     unduhan = [p for p in (hasil["mp3"], hasil["wav"]) if p]
     status = f"Selesai: {hasil['durasi']:.1f} detik audio · {mesin.keterangan_perangkat}"
+    if hasil["tempo"] > 1.01:
+        status += f" · tempo otomatis {hasil['tempo']:.2f}× (rekaman acuan agak pelan)"
     if hasil["laporan"]:
         sempurna = sum(1 for l in hasil["laporan"] if l["skor"] < 0.05)
         status += f" · Studio: {sempurna}/{len(hasil['laporan'])} kalimat terverifikasi tepat"
@@ -118,8 +122,8 @@ def simpan_tabel(tabel):
 def pasang_istilah():
     aturan = pelafalan.pasang_bawaan()
     return [[a["dari"], a["ke"]] for a in aturan], (
-        f"Istilah Islami bawaan terpasang ({len(aturan)} aturan). Allah, Rasulullah, Insya Allah, SAW, SWT, dll. "
-        "kini otomatis dibaca dengan lafal Arab.")
+        f"Kamus bawaan terbaru terpasang ({len(aturan)} aturan): Allah→Alloh, SWT, SAW, Insya Allah, QS., WHO, dll. "
+        "Salam pembuka/penutup lengkap dibaca dengan lafal Arab.")
 
 
 # ---------- Uji ejaan ----------
@@ -162,8 +166,10 @@ PANDUAN_3_BAHASA = """
 
 **Memaksa lafal Arab untuk tulisan Latin**: `[ar]…[/ar]`. **Memaksa lafal Indonesia**: `[id]…[/id]`.
 
-**Istilah Islami** (Allah, Rasulullah, Insya Allah, Alhamdulillah, SAW, SWT, dll.) **otomatis** diubah ke tulisan Arab
-oleh **Kamus**, jadi cukup tulis Latin seperti biasa. Tambahkan istilah lain di tab Kamus.
+**Istilah Islami di tengah kalimat** (Allah, Rasulullah, Insya Allah, SWT, SAW, dll.) cukup ditulis Latin:
+**Kamus** otomatis mengubah ejaannya (Allah → Alloh) supaya kalimat tetap utuh dan lancar.
+**Salam lengkap** (Assalamu'alaikum warahmatullahi wabarakatuh) otomatis dibaca dengan lafal Arab.
+**Angka** (2024, 70%, ke-11, Rp25.000) otomatis dibaca sebagai kata.
 Ketuk **Pratinjau teks** untuk melihat pembagian bahasanya sebelum generate.
 """
 
@@ -181,6 +187,9 @@ with gr.Blocks(title="Surya VO") as demo:
             pakai_kamus = gr.Checkbox(value=True, label="Terapkan kamus pelafalan")
             pakai_arab = gr.Checkbox(value=True, label="Tulisan Arab dibaca dengan lafal Arab")
             pakai_master = gr.Checkbox(value=True, label="Mastering (volume standar YouTube/podcast)")
+        with gr.Row():
+            pakai_angka = gr.Checkbox(value=True, label="Angka dibaca sebagai kata (2024, 70%, ke-11, Rp)")
+            pakai_tempo = gr.Checkbox(value=True, label="Tempo otomatis (percepat bila rekaman acuan pelan)")
         with gr.Accordion("Cara menulis naskah 3 bahasa (Indonesia, Arab, Inggris)", open=False):
             gr.Markdown(PANDUAN_3_BAHASA)
         with gr.Row():
@@ -238,12 +247,13 @@ with gr.Blocks(title="Surya VO") as demo:
                              column_count=(2, "fixed"), interactive=True)
         with gr.Row():
             btn_simpan_kamus = gr.Button("Simpan kamus", variant="primary")
-            btn_pasang_istilah = gr.Button("Pasang istilah Islami bawaan")
+            btn_pasang_istilah = gr.Button("Pasang kamus bawaan terbaru")
         status_kamus = gr.Markdown()
 
     # Event
-    btn_pratinjau.click(pratinjau, [naskah, pakai_kamus, pakai_arab], teks_dibaca)
-    btn_buat.click(buat_vo, [naskah, profil, kecepatan, kualitas, pakai_kamus, pakai_arab, pakai_master],
+    btn_pratinjau.click(pratinjau, [naskah, pakai_kamus, pakai_arab, pakai_angka], teks_dibaca)
+    btn_buat.click(buat_vo, [naskah, profil, kecepatan, kualitas, pakai_kamus, pakai_arab, pakai_master,
+                                    pakai_angka, pakai_tempo],
                    [audio_hasil, file_hasil, teks_dibaca, status_gen])
     btn_transkrip.click(transkrip_otomatis, rekaman, transkrip)
     btn_simpan.click(simpan_profil, [nama_profil, rekaman, transkrip, setuju], [status_klon, profil, profil_ada]).then(

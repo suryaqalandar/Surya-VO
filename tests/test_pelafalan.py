@@ -5,24 +5,30 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from surya_vo.pelafalan import terapkan  # noqa: E402
 
 
-def test_allah_jadi_tulisan_arab():
-    assert terapkan("Dengan pertolongan Allah.") == "Dengan pertolongan اللّٰه."
-    assert terapkan("Insya Allah, masya Allah") == "إِنْ شَاءَ اللّٰهُ, مَا شَاءَ اللّٰهُ"
+def test_allah_latin_di_tengah_kalimat():
+    assert terapkan("Dengan pertolongan Allah.") == "Dengan pertolongan Alloh."
+    assert terapkan("Insya Allah, masya Allah, In Syaa Allah") == "Insya Alloh, masya Alloh, Insya Alloh"
 
 
 def test_insyirah():
-    assert terapkan("QS. Al-Insyirah ayat 5–6") == "QS. اَلْاِنْشِرَاح ayat 5–6"
+    assert terapkan("QS. Al-Insyirah ayat 5") == "Quran surat Al-Insyiroh ayat 5"
 
 
 def test_gabungan_didahulukan():
-    assert terapkan("Rasulullah bersabda") == "رَسُوْلُ اللّٰهِ bersabda"
-    assert terapkan("Allahu Akbar") == "اللّٰهُ أَكْبَرُ"
-    assert terapkan("Wallahu a'lam.") == "وَاللّٰهُ أَعْلَمُ."
+    assert terapkan("Rasulullah bersabda") == "Rasululloh bersabda"
+    assert terapkan("Allahu Akbar") == "Allohu Akbar"
+    assert terapkan("Wallahu a'lam bishawab.") == "Wallohu a'lam bishshowab."
+
+
+def test_salam_lengkap_tulisan_arab():
+    assert terapkan("Assalamu'alaikum warahmatullahi wabarakatuh.") == \
+        "اَلسَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللّٰهِ وَبَرَكَاتُهُ."
 
 
 def test_singkatan_persis():
-    assert terapkan("Nabi Muhammad SAW bersabda") == "Nabi Muhammad صَلَّى اللّٰهُ عَلَيْهِ وَسَلَّمَ bersabda"
-    assert terapkan("[en]I saw it[/en]") == "[en]I saw it[/en]"
+    assert terapkan("Allah SWT dan Nabi SAW, menurut WHO") == \
+        "Alloh subhanahu wa ta'ala dan Nabi shollallohu 'alaihi wasallam, menurut we ha o"
+    assert terapkan("[en]I saw the who[/en]") == "[en]I saw the who[/en]"
 
 
 def test_kata_lain_tetap():
@@ -59,5 +65,5 @@ def test_pasang_bawaan_menimpa_dan_menyimpan_aturan_lain(tmp_path):
     f.write_text('[{"dari": "Allah", "ke": "Al-looh"}, {"dari": "kata", "ke": "kato"}]', encoding="utf-8")
     hasil = pasang_bawaan(f)
     d = {a["dari"]: a["ke"] for a in hasil}
-    assert d["Allah"] == "اللّٰه" and d["kata"] == "kato"
+    assert d["Allah"] == "Alloh" and d["kata"] == "kato"
     assert any(a.get("persis") for a in baca_aturan(f))

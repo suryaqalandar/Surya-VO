@@ -11,8 +11,10 @@ Mesinnya memakai model open-source [OmniVoice](https://github.com/k2-fsa/OmniVoi
 - **3 bahasa: Indonesia, Arab, Inggris**: tulisan Arab (huruf hijaiyah) otomatis dibaca dengan lafal Arab, dan istilah Inggris ditandai `[en]…[/en]`. Naskah dipecah per bahasa, lalu disambung dengan jeda alami.
 - **Kamus pelafalan**: mengubah ejaan sebelum dibacakan, misalnya *Allah → Alloh* dan *Al-Insyirah → Al-Insyiroh*. Kamus bisa diedit dari web app.
 - **Uji ejaan**: bandingkan beberapa ejaan untuk satu kata (mis. *Alloh*, *Allooh*, *Al-looh*) dalam sekali klik, lalu simpan yang terbaik ke kamus.
-- **Mode Studio**: tiap kalimat dibuat 3 kali, lalu Whisper memilih versi yang ucapannya paling tepat. Kalimat yang salah ucap, terpotong, atau terlalu cepat otomatis tersingkir.
-- **Istilah Islami otomatis**: Allah, Rasulullah, Insya Allah, Alhamdulillah, SAW, SWT, dan lainnya otomatis dibaca dengan lafal Arab (tulisan Arab berharakat), jadi naskah cukup ditulis Latin.
+- **Mode Studio**: tiap kalimat dibuat 3 kali, lalu Whisper memilih versi yang ucapannya paling tepat dengan tempo wajar. Kalimat yang salah ucap, terpotong, terlalu cepat, atau terlalu pelan otomatis tersingkir.
+- **Istilah Islami otomatis**: Allah, Rasulullah, Insya Allah, SWT, SAW, dll. cukup ditulis Latin; kamus mengubah ejaannya (Allah → Alloh) tanpa memotong kalimat. Salam pembuka/penutup lengkap dibaca dengan lafal Arab.
+- **Angka otomatis**: 2024, 70%, ke-11, 5–6, 2,5, Rp25.000 dibaca sebagai kata.
+- **Tempo otomatis**: bila rekaman acuan dibaca pelan, hasil dipercepat ke tempo narasi wajar (maks. 1,35×).
 - **Mastering**: volume diseragamkan ke standar YouTube/podcast (-16 LUFS), dengung rendah dibuang, dinamika dihaluskan.
 - **Kecepatan & kualitas**: atur kecepatan bicara, dan pilih Cepat, Bagus, atau Studio.
 
@@ -97,6 +99,7 @@ surya_vo/mesin.py          memuat model, profil suara, generate
 surya_vo/pelafalan.py      kamus pelafalan
 surya_vo/bahasa.py         pemecah naskah per bahasa (Indonesia/Arab/Inggris)
 surya_vo/kualitas.py       penilaian kandidat (mode Studio) dan mastering
+surya_vo/angka.py          angka -> kata bahasa Indonesia
 contoh/                    contoh naskah
 data/pelafalan.json        daftar aturan pelafalan
 colab/Surya_VO_Colab.ipynb notebook Google Colab

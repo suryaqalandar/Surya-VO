@@ -4,125 +4,133 @@
     "ke": "اَلسَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللّٰهِ وَبَرَكَاتُهُ"
   },
   {
+    "dari": "Wassalamu'alaikum warahmatullahi wabarakatuh",
+    "ke": "وَالسَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللّٰهِ وَبَرَكَاتُهُ"
+  },
+  {
     "dari": "Assalamu’alaikum warahmatullahi wabarakatuh",
     "ke": "اَلسَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللّٰهِ وَبَرَكَاتُهُ"
   },
   {
-    "dari": "Assalamu'alaikum",
-    "ke": "اَلسَّلَامُ عَلَيْكُمْ"
-  },
-  {
-    "dari": "Assalamu’alaikum",
-    "ke": "اَلسَّلَامُ عَلَيْكُمْ"
-  },
-  {
-    "dari": "Wa'alaikumsalam",
-    "ke": "وَعَلَيْكُمُ السَّلَامُ"
+    "dari": "Wassalamu’alaikum warahmatullahi wabarakatuh",
+    "ke": "وَالسَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللّٰهِ وَبَرَكَاتُهُ"
   },
   {
     "dari": "Bismillahirrahmanirrahim",
     "ke": "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ"
   },
   {
-    "dari": "Bismillah",
-    "ke": "بِسْمِ اللّٰهِ"
-  },
-  {
-    "dari": "Alhamdulillah",
-    "ke": "اَلْحَمْدُ لِلّٰهِ"
-  },
-  {
-    "dari": "Subhanallah",
-    "ke": "سُبْحَانَ اللّٰهِ"
-  },
-  {
-    "dari": "Astaghfirullah",
-    "ke": "أَسْتَغْفِرُ اللّٰهَ"
-  },
-  {
     "dari": "Laa ilaaha illallah",
-    "ke": "لَا إِلٰهَ إِلَّا اللّٰهُ"
+    "ke": "Laa ilaaha illalloh"
   },
   {
     "dari": "La ilaha illallah",
-    "ke": "لَا إِلٰهَ إِلَّا اللّٰهُ"
+    "ke": "Laa ilaaha illalloh"
   },
   {
     "dari": "Allahu Akbar",
-    "ke": "اللّٰهُ أَكْبَرُ"
+    "ke": "Allohu Akbar"
   },
   {
     "dari": "Insya Allah",
-    "ke": "إِنْ شَاءَ اللّٰهُ"
+    "ke": "Insya Alloh"
+  },
+  {
+    "dari": "In Syaa Allah",
+    "ke": "Insya Alloh"
   },
   {
     "dari": "Insyaallah",
-    "ke": "إِنْ شَاءَ اللّٰهُ"
+    "ke": "Insya Alloh"
   },
   {
     "dari": "InsyaAllah",
-    "ke": "إِنْ شَاءَ اللّٰهُ"
+    "ke": "Insya Alloh"
   },
   {
     "dari": "Masya Allah",
-    "ke": "مَا شَاءَ اللّٰهُ"
+    "ke": "Masya Alloh"
   },
   {
     "dari": "Masyaallah",
-    "ke": "مَا شَاءَ اللّٰهُ"
+    "ke": "Masya Alloh"
   },
   {
     "dari": "MasyaAllah",
-    "ke": "مَا شَاءَ اللّٰهُ"
+    "ke": "Masya Alloh"
   },
   {
-    "dari": "Jazakallah khairan",
-    "ke": "جَزَاكَ اللّٰهُ خَيْرًا"
-  },
-  {
-    "dari": "Barakallah",
-    "ke": "بَارَكَ اللّٰهُ"
-  },
-  {
-    "dari": "Rasulullah",
-    "ke": "رَسُوْلُ اللّٰهِ"
-  },
-  {
-    "dari": "Subhanahu wa ta'ala",
-    "ke": "سُبْحَانَهُ وَتَعَالَى"
-  },
-  {
-    "dari": "SWT",
-    "ke": "سُبْحَانَهُ وَتَعَالَى",
-    "persis": true
-  },
-  {
-    "dari": "shallallahu 'alaihi wasallam",
-    "ke": "صَلَّى اللّٰهُ عَلَيْهِ وَسَلَّمَ"
-  },
-  {
-    "dari": "SAW",
-    "ke": "صَلَّى اللّٰهُ عَلَيْهِ وَسَلَّمَ",
-    "persis": true
+    "dari": "Wallahu a'lam bishawab",
+    "ke": "Wallohu a'lam bishshowab"
   },
   {
     "dari": "Wallahu a'lam",
-    "ke": "وَاللّٰهُ أَعْلَمُ"
+    "ke": "Wallohu a'lam"
+  },
+  {
+    "dari": "Jazakallah khairan",
+    "ke": "Jazakalloh khoiron"
+  },
+  {
+    "dari": "Barakallah",
+    "ke": "Barokalloh"
+  },
+  {
+    "dari": "Subhanallah",
+    "ke": "Subhanalloh"
+  },
+  {
+    "dari": "Astaghfirullah",
+    "ke": "Astaghfirulloh"
+  },
+  {
+    "dari": "Rasulullah",
+    "ke": "Rasululloh"
+  },
+  {
+    "dari": "SWT",
+    "ke": "subhanahu wa ta'ala",
+    "persis": true
+  },
+  {
+    "dari": "SAW",
+    "ke": "shollallohu 'alaihi wasallam",
+    "persis": true
   },
   {
     "dari": "Allahu",
-    "ke": "اللّٰهُ"
+    "ke": "Allohu"
   },
   {
     "dari": "Allah",
-    "ke": "اللّٰه"
+    "ke": "Alloh"
   },
   {
     "dari": "Al-Insyirah",
-    "ke": "اَلْاِنْشِرَاح"
+    "ke": "Al-Insyiroh"
   },
   {
     "dari": "Insyirah",
-    "ke": "اِنْشِرَاح"
+    "ke": "Insyiroh"
+  },
+  {
+    "dari": "QS.",
+    "ke": "Quran surat",
+    "persis": true
+  },
+  {
+    "dari": "WHO",
+    "ke": "we ha o",
+    "persis": true
+  },
+  {
+    "dari": "MUI",
+    "ke": "em u i",
+    "persis": true
+  },
+  {
+    "dari": "PBB",
+    "ke": "pe be be",
+    "persis": true
   }
 ]

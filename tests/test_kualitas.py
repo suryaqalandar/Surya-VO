@@ -20,5 +20,7 @@ def test_skor_memilih_yang_benar():
     baik = skor_kandidat(target, "Bersama kesulitan ada kemudahan.", "id", 2.2)
     salah = skor_kandidat(target, "Bersama kesulitan kemudahan.", "id", 2.0)
     terburu = skor_kandidat(target, "Bersama kesulitan ada kemudahan.", "id", 1.0)
+    pelan = skor_kandidat(target, "Bersama kesulitan ada kemudahan.", "id", 3.6)
     assert baik < salah
     assert baik < terburu
+    assert baik < pelan  # bacaan terlalu pelan tidak boleh menang

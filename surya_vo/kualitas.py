@@ -43,16 +43,30 @@ def cer(target, hasil, bahasa):
     return jarak_edit(t, h) / len(t)
 
 
+# Laju bicara wajar (huruf per detik, tanpa spasi). Tulisan Arab tanpa harakat lebih sedikit hurufnya.
+LAJU_WAJAR = {"id": (11.0, 17.0), "en": (10.0, 16.0), "arb": (6.0, 12.0)}
+
+
+def laju(teks, bahasa, durasi_detik):
+    huruf = len(normalisasi(teks, bahasa).replace(" ", ""))
+    return huruf / durasi_detik if durasi_detik > 0 else 0.0
+
+
 def skor_kandidat(target, transkrip, bahasa, durasi_detik):
-    """Skor makin kecil makin baik: kesalahan ucap + hukuman bila terlalu cepat/lambat."""
+    """Skor makin kecil makin baik: kesalahan ucap + hukuman bila terlalu lambat/cepat.
+
+    Hukuman tempo penting: kandidat yang lambat cenderung paling mudah dikenali Whisper,
+    jadi tanpa hukuman ini mode Studio akan selalu memilih bacaan yang terlalu pelan.
+    """
     skor = cer(target, transkrip, bahasa)
     huruf = len(normalisasi(target, bahasa).replace(" ", ""))
     if huruf >= 8 and durasi_detik > 0:
-        laju = huruf / durasi_detik  # huruf per detik; bicara normal sekitar 10–18
-        if laju > 22:
-            skor += (laju - 22) * 0.02
-        elif laju < 6:
-            skor += (6 - laju) * 0.05
+        bawah, atas = LAJU_WAJAR.get(bahasa, (10.0, 17.0))
+        lj = huruf / durasi_detik
+        if lj < bawah:
+            skor += (bawah - lj) * 0.04
+        elif lj > atas:
+            skor += (lj - atas) * 0.03
     return skor
 
 
